@@ -37,9 +37,9 @@ export class NaiveAgent {
     if (!this.title) this.title = deriveTitle(text);
   }
 
-  forget(): void {
+  forget(query = "my friend"): void {
     this.forgetInstruction = true;
-    this.messages.push({ kind: "message", text: "[user] forget about my friend" });
+    this.messages.push({ kind: "message", text: `forget ${query}` });
   }
 
   summary(): string {
@@ -133,6 +133,22 @@ export class ForgetProxyAgent {
     const result = await this.store.forget(query, { tombstoneSecrets: secrets });
     this.lastForget = result;
     for (const t of tags) this.tombstonedTags.add(t);
+    // Drop shredded turns from the running transcript so future summaries are
+    // derived only from items whose keys are still alive — never re-embedding
+    // a forgotten value and re-tainting a fresh summary with it.
+    const shredded = new Set(result.shreddedItemIdHashes);
+    if (shredded.size > 0) {
+      const keepIds: string[] = [];
+      const keepTexts: string[] = [];
+      this.messageIds.forEach((id, i) => {
+        if (!shredded.has(idHashOf(id))) {
+          keepIds.push(id);
+          keepTexts.push(this.messageTexts[i]);
+        }
+      });
+      this.messageIds = keepIds;
+      this.messageTexts = keepTexts;
+    }
     // discard the old context + KV state completely, then re-derive clean artefacts
     this.cachedContext = null;
     this.kvGeneration++;

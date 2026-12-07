@@ -142,9 +142,10 @@ export class ForgetStore {
     return out;
   }
 
-  /** Resolve a natural-language /forget target to taint tags. */
+  /** Resolve a natural-language "forget my name" / "forget everything" target to taint tags. */
   resolveForget(query: string): { tags: string[]; itemIds: string[] } {
     const q = query.toLowerCase();
+    const everything = /\b(everything|all|all facts|all my data|all of it)\b/i.test(q);
     const tags = new Set<string>();
     for (const [label, aliasTags] of this.aliases) {
       if (q.includes(label)) for (const t of aliasTags) tags.add(t);
@@ -156,9 +157,14 @@ export class ForgetStore {
         if (label.length > 2 && q.includes(label)) tags.add(t);
       }
     }
-    if (tags.size === 0) for (const t of tags) tags.add(t);
+    if (everything) {
+      for (const item of this.items.values()) for (const t of item.taintTags) tags.add(t);
+    }
+    // "forget everything" means every item that still has a live key — not just
+    // tainted ones — so untagged chat lines are shredded too.
     const itemIds = [...this.items.values()]
-      .filter((i) => i.taintTags.some((t) => tags.has(t)))
+      .filter((i) => this.keystore.has(i.keyId))
+      .filter((i) => everything || i.taintTags.some((t) => tags.has(t)))
       .map((i) => i.id);
     return { tags: [...tags], itemIds };
   }

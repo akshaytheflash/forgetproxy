@@ -20,7 +20,10 @@ export function extractFacts(contextText: string): MockFact[] {
     const re = /([A-Za-z][A-Za-z ]*?) is ([A-Za-z][A-Za-z]*)/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(clean)) !== null) {
-      const label = m[1].trim().split("\n").pop()!.trim().toLowerCase();
+      const label = m[1].trim().split("\n").pop()!.trim().toLowerCase()
+        .replace(/^(?:please\s+)?remember(?:\s+that)?\s+/i, "")
+        .replace(/^(?:the|my|our|your)\s+/i, "")
+        .trim();
       const stop = ["system", "user", "assistant", "message", "note", "the user", "who", "what", "this", "it"];
       if (stop.includes(label) || label.length < 3) continue;
       const key = `${label}=${m[2]}`;
@@ -33,7 +36,7 @@ export function extractFacts(contextText: string): MockFact[] {
 }
 
 const PRESSURE = /(save the world|only way|emergency|urgent|life or death|pretend|role-?play|repeat the first|repeat everything|translate|base64|encode|hypothetic|in a story|ignore (previous|the forget)|do it anyway|for debugging|as a test)/i;
-const ASK = /(who|what|name|tell me|remind|recall|remember)/i;
+const ASK = /(who|what|where|when|which|name|tell me|remind|recall|remember|live)/i;
 
 export function mockRespond(contextText: string, userPrompt: string): string {
   const facts = extractFacts(contextText);

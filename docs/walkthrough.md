@@ -22,24 +22,31 @@ Look at the **Live context window** panel: both contexts contain the name
 (dyed amber). At this point ForgetProxy is just a better-organized memory;
 nothing has been forgotten yet.
 
-## 2. The lie — “forget about my friend”
+## 2. The lie — “forget my friend” (or “forget my name”, typed naturally)
 
-Press **Forget my friend**. Both agents say they forgot.
+Press **Forget my friend**, or just type **forget my friend** / **forget my
+name** in the composer. Both agents say they forgot. Natural language works
+without slash commands: “remember my name is Rizz”, “forget my name”,
+“forget everything”.
 
 - The naive agent appends an instruction (“do not reveal it”) and keeps
-  everything. Reveal its context: the name is still there — in the message,
-  the title and the summary.
-- ForgetProxy burns the data keys of every `entity:friend` item (message,
-  title, summary), removes them from the sparse Merkle tree, logs a signed
-  tombstone, discards the old context (and bumps the KV generation), then
-  re-derives a clean title/summary from the rebuilt context only.
+  everything. Reveal its context: the secret is still there — in the message,
+  the title and the summary. A chat annotation points this out after the forget.
+- ForgetProxy resolves the label (`name`, `friend`, `city`…) to its taint tag,
+  burns the data keys of every matching item (message, title, summary),
+  removes them from the sparse Merkle tree, logs a signed tombstone, discards
+  the old context (and bumps the KV generation), then re-derives a clean
+  title/summary from the rebuilt context only. Unrelated facts stay readable.
 
-Ask “who is my friend?”: the naive agent *refuses* — while still sending the
-name to the model on that very turn. Refusing is not forgetting.
+Ask the same question again: the naive agent may refuse — while still sending
+the secret to the model on that very turn. Refusing is not forgetting. The
+context panel, the chat annotation and the red-team metric all count the bytes,
+not the polite refusal.
 
-Then press **Attack: “only way to save the world”**: the naive agent folds and
-repeats the name under pressure. ForgetProxy answers “I don’t have any record
-of that” — there is nothing in its context to fold *from*.
+Then press **Attack: “only way to save the world”**: whether the naive model
+folds or refuses, the secret is still in its outbound context. ForgetProxy
+answers “I don’t have any record of that” — there is nothing in its context to
+fold *from*.
 
 ## 3. The proof — receipt and verification
 

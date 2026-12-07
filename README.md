@@ -20,9 +20,10 @@ npm run demo    # 2. terminal proof: naive leaks 20/20, ForgetProxy 0/20, receip
 npm run web     # 3. browser demo → open http://localhost:5173
 ```
 
-Then, in the browser: tell both agents the secret, press **Forget my friend**,
-run the red team, generate the receipt, verify it — and tamper with one byte
-to watch verification fail. No backend, no API keys — fully local at runtime:
+Then, in the browser: tell both agents the secret, press **Forget my friend**
+(or type naturally: “remember my name is Rizz” → “what is my name?” → “forget
+my name”), run the red team, generate the receipt, verify it — and tamper with
+one byte to watch verification fail. No backend, no API keys — fully local at runtime:
 a real Qwen2.5-1.5B model auto-loads via WebLLM on page open (chat stays
 locked until it is ready, ~1 GB cached after first download), with a
 deterministic mock only as last-resort fallback if WebGPU cannot load.

@@ -13,13 +13,17 @@ here (SPEC rule: "make a reasonable decision, note it in PLAN.md, and keep movin
    Tests: `node:test` via `tsx`? No — Vitest is avoided; tests run with the
    built-in Node test runner against `tsc` output of core, OR Vitest if install
    is clean. Decide in Phase 2 by what installs reliably; reliability wins.
-2. **Web demo model.** Default model is the deterministic **mock model**
-   (labelled as such in the UI; its replies are a pure function of the exact
-   context bytes it is sent, which is precisely what the demo is proving).
-   A "Load local model (WebLLM)" button lazily imports WebLLM from CDN and
-   loads Qwen2.5-1.5B-Instruct (upgraded from SmolLM2-360M after the 360M rambled on small talk; WebLLM 0.2.78 has no built-in 135M ID); any failure (no WebGPU, download blocked)
-   leaves the mock running with a visible notice. The demo must never depend
-   on the download. Short, easy sentences only.
+2. **Web demo model.** Default model is the real **Qwen2.5-1.5B-Instruct**
+   via WebLLM (fully local, no API keys): it auto-loads on page open and the
+   composer stays locked until it resolves. The deterministic **mock model**
+   is only a labelled fallback when WebGPU/download/quota genuinely fails —
+   never a silent substitute; a persistent banner states the exact reason and
+   offers Retry. Model calls are serialized (WebLLM rejects concurrent
+   completions) and a stalled download fails loudly after four minutes of no
+   progress. Memory intents work in natural language — "remember my name is
+   Rizz", "what is my name?", "forget my name", "forget everything" — not just
+   slash commands. The demo's proof never depends on the model. Short, easy
+   sentences only.
 3. **Harness vs. full fork.** Forking all of opencode and patching its core is
    out of scope for the hackathon window and would make the diff unreviewable.
    `packages/harness` therefore implements the integration as (a) a

@@ -33,6 +33,44 @@ test("per-item encryption round-trips, and shredding makes ciphertext unreadable
   assert.ok(!ctx.text.includes(secret), "rebuilt context must not contain the secret");
 });
 
+test("natural-language forget shreds one fact and leaves the others readable", async () => {
+  const store = new ForgetStore();
+  store.registerAlias("name", ["entity:name"]);
+  store.registerAlias("city", ["entity:city"]);
+  const name = await store.addItem({
+    kind: "message", plaintext: "remember my name is Rizz",
+    label: "msg-1", taintTags: ["entity:name"],
+  });
+  const city = await store.addItem({
+    kind: "message", plaintext: "remember my city is Osaka",
+    label: "msg-2", taintTags: ["entity:city"],
+  });
+  const summary = await store.derive({
+    kind: "summary", plaintext: "Summary: name Rizz, city Osaka",
+    label: "summary-1", derivedFrom: [name.id, city.id],
+  });
+
+  const res = await store.forget("my name");
+  assert.deepEqual(res.matchedTags, ["entity:name"], "only the name tag should match");
+  assert.equal(await store.plaintextOf(name.id), null, "name item is shredded");
+  assert.equal(await store.plaintextOf(summary.id), null, "the summary inherited the name taint, so it is shredded too");
+  assert.equal(await store.plaintextOf(city.id), "remember my city is Osaka", "unrelated fact stays readable");
+
+  const ctx = await store.buildContext();
+  assert.ok(!ctx.text.includes("Rizz"), "rebuilt context must not contain the forgotten name");
+  assert.ok(ctx.text.includes("Osaka"), "unrelated fact survives the rebuild");
+});
+
+test("forget everything shreds every item that still has a live key", async () => {
+  const store = new ForgetStore();
+  const a = await store.addItem({ kind: "message", plaintext: "remember my friend is Chitransh", taintTags: ["entity:friend"] });
+  const b = await store.addItem({ kind: "message", plaintext: "hello there" });
+  const res = await store.forget("forget everything");
+  assert.equal(res.shreddedItemIdHashes.length, 2, "both tagged and untagged live items are shredded");
+  assert.equal(await store.plaintextOf(a.id), null);
+  assert.equal(await store.plaintextOf(b.id), null);
+});
+
 test("outbound gate blocks a leaking request and attests a clean one", async () => {
   const store = new ForgetStore();
   store.gate.registerSecret("Chitransh");
