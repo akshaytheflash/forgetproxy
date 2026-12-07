@@ -430,9 +430,10 @@ async function loadLocalModel() {
     status.textContent = "WebGPU found. Loading WebLLM… first download is ~1 GB, then it is cached locally.";
     // Retry across CDNs and precision variants before ever falling back to mock:
     // a single flaky CDN/GPU-compile failure must not silently become mock answers.
+    // NOTE: no q4f32 variant — a second precision doubles the ~1 GB cache
+    // footprint and can blow the browser storage quota (QuotaExceededError).
     const attempts = [
       { cdn: "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.78/+esm", model: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", label: "jsDelivr · q4f16" },
-      { cdn: "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.78/+esm", model: "Qwen2.5-1.5B-Instruct-q4f32_1-MLC", label: "jsDelivr · q4f32" },
       { cdn: "https://esm.run/@mlc-ai/web-llm@0.2.78", model: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", label: "esm.run · q4f16" },
     ];
     let engine: any = null;
@@ -456,6 +457,7 @@ async function loadLocalModel() {
       } catch (err) {
         lastErr = err;
         console.warn(`Local model attempt ${i + 1} (${a.label}) failed:`, err);
+        if (String(err).includes("QuotaExceeded")) break; // retrying another CDN caches the same weights — pointless
         progress.value = 0;
         status.textContent = `Load attempt ${i + 1} failed (${err instanceof Error ? err.message : String(err)}). ${i + 1 < attempts.length ? "Retrying with another source…" : ""}`;
       }
@@ -476,7 +478,7 @@ async function loadLocalModel() {
     btn.textContent = "Retry local model";
     const reason = err instanceof Error ? err.message : String(err);
     status.textContent = `Real local model unavailable here (${reason}). Mock fallback is active — the forgetting proof does not depend on the model. Use Retry after enabling WebGPU.`;
-    $("modelBannerText").textContent = `Local model failed to load: ${reason}. You are seeing the labelled mock fallback below, not a real model. Retry, or enable WebGPU / hardware acceleration in your browser settings and reload.`;
+    $("modelBannerText").textContent = `Local model failed to load: ${reason}. You are seeing the labelled mock fallback below, not a real model. ${reason.includes("QuotaExceeded") ? "Browser storage is full: clear site data for localhost:5173 (DevTools → Application → Storage → Clear site data), free disk space, then retry." : "Retry, or enable WebGPU / hardware acceleration in your browser settings and reload."}`;
     $("modelBanner").hidden = false;
     console.warn("WebLLM load failed, mock fallback active:", err);
   } finally {
