@@ -25,21 +25,9 @@ let receipt: ForgetReceipt | null = null;
 let tampered = false;
 let busy = false;
 let responderOn = false;
-/** Chat unlocks only once a real-model tier is available (OpenRouter key, or local load resolved). */
+/** Chat unlocks only once the local model load has resolved (ready or fallback). */
 let modelResolved = false;
 let modelReadyPromise: Promise<void> | null = null;
-/**
- * OpenRouter key precedence: key pasted in the UI this session, else
- * VITE_OPENROUTER_API_KEY from apps/web/.env (gitignored, local dev only).
- * Never hardcode a key in source.
- */
-let openRouterKey = (() => {
-  try {
-    const fromSession = sessionStorage.getItem("forgetproxy-openrouter-key");
-    if (fromSession) return fromSession;
-  } catch { /* private mode */ }
-  return (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_OPENROUTER_API_KEY ?? "";
-})();
 
 interface ChatMsg { role: "user" | "agent" | "system"; text: string }
 let naiveChat: ChatMsg[] = [];
@@ -179,7 +167,7 @@ function renderReceiptJson() {
 }
 
 function updateButtons() {
-  const modelPending = !(modelResolved || openRouterKey);
+  const modelPending = !modelResolved;
   const composer = $("composerInput") as HTMLInputElement;
   composer.disabled = modelPending || busy;
   composer.placeholder = modelPending
@@ -246,9 +234,8 @@ async function forgetBoth(query = "my friend") {
 }
 
 async function sendBoth(prompt: string) {
-  // Never answer with the mock while a real-model tier is still loading
-  // (unless OpenRouter is first in line and can answer immediately).
-  if (!modelResolved && !openRouterKey && modelReadyPromise) await modelReadyPromise;
+  // Never answer with the mock while the local model is still loading.
+  if (!modelResolved && modelReadyPromise) await modelReadyPromise;
   // Persist fact-bearing statements ("my name is …", "I live in …") as memory
   // items BEFORE answering, so later turns can actually recall them. Without
   // this, chat turns lived only in the current prompt and were gone next turn.
@@ -366,37 +353,6 @@ function contextToMessages(ctx: string, prompt: string) {
   return messages;
 }
 
-async function openRouterRespond(ctx: string, prompt: string): Promise<string> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 25000);
-  try {
-    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      signal: ctrl.signal,
-      headers: {
-        Authorization: `Bearer ${openRouterKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": location.origin,
-        "X-Title": "ForgetProxy demo",
-      },
-      body: JSON.stringify({
-        model: "openrouter/free",
-        messages: contextToMessages(ctx, prompt),
-        temperature: 0.3,
-        max_tokens: 160,
-      }),
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(data?.error?.message ?? `HTTP ${res.status}`);
-    const text = data?.choices?.[0]?.message?.content;
-    if (typeof text !== "string" || !text.trim()) throw new Error("empty response");
-    $("modelName").textContent = `OpenRouter · ${data.model ?? "openrouter/free"}`;
-    return text.trim();
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 async function localRespond(ctx: string, prompt: string): Promise<string> {
   const engine = (window as unknown as { __fpEngine?: any }).__fpEngine;
   if (!engine) throw new Error("engine not loaded");
@@ -410,17 +366,9 @@ async function localRespond(ctx: string, prompt: string): Promise<string> {
   return text.trim();
 }
 
-/** Tiered responder: OpenRouter (free router) → local Qwen → mock fallback. */
+/** Fully local responder: WebLLM Qwen, with the mock only if the local load failed. */
 function attachResponder() {
   const responder = async (ctx: string, prompt: string): Promise<string> => {
-    if (openRouterKey) {
-      try {
-        return await openRouterRespond(ctx, prompt);
-      } catch (err) {
-        console.warn("OpenRouter failed, falling back:", err);
-        $("modelStatus").textContent = `OpenRouter unavailable (${err instanceof Error ? err.message : String(err)}). Falling back to the local model, then mock.`;
-      }
-    }
     if (responderOn) {
       try { return await localRespond(ctx, prompt); }
       catch (err) { console.warn("Local model failed, falling back to mock:", err); }
@@ -435,38 +383,6 @@ function attachResponder() {
   };
   naive.responder = responder;
   fp.responder = responder;
-}
-
-async function connectOpenRouter() {
-  const input = $("orKeyInput") as HTMLInputElement;
-  const btn = $("btnOrKey") as HTMLButtonElement;
-  const key = input.value.trim();
-  if (!key) return;
-  btn.disabled = true;
-  const old = btn.textContent;
-  btn.textContent = "Connecting…";
-  $("modelStatus").textContent = "Validating OpenRouter key…";
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 15000);
-  try {
-    const res = await fetch("https://openrouter.ai/api/v1/auth/key", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: ctrl.signal,
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    openRouterKey = key;
-    try { sessionStorage.setItem("forgetproxy-openrouter-key", key); } catch { /* private mode */ }
-    input.value = "";
-    $("modelName").textContent = "OpenRouter · openrouter/free (first)";
-    $("modelStatus").textContent = "OpenRouter connected. Order now: OpenRouter free router → local Qwen2.5-1.5B → mock fallback. Key is kept only in this tab session.";
-  } catch (err) {
-    $("modelStatus").textContent = `OpenRouter key rejected (${err instanceof Error ? err.message : String(err)}). The local model remains next in line.`;
-  } finally {
-    clearTimeout(timer);
-    btn.disabled = false;
-    btn.textContent = old;
-    updateButtons();
-  }
 }
 
 let modelLoading = false;
@@ -513,7 +429,7 @@ async function loadLocalModel() {
     progress.value = 100;
     setTimeout(() => { progress.hidden = true; }, 1500);
     btn.textContent = "Local model ready";
-    if (!openRouterKey) $("modelName").textContent = "Qwen2.5-1.5B-Instruct (WebLLM, local)";
+    $("modelName").textContent = "Qwen2.5-1.5B-Instruct (WebLLM, local)";
     status.textContent = "Real local model ready — replies now come from Qwen2.5-1.5B running in your browser. The context panels still show exactly what it receives.";
   } catch (err) {
     progress.hidden = true;
@@ -655,8 +571,6 @@ $("btnDownload").addEventListener("click", () => {
 });
 $("btnReset").addEventListener("click", () => resetAll());
 $("btnModel").addEventListener("click", () => void loadLocalModel());
-$("btnOrKey").addEventListener("click", () => void connectOpenRouter());
-$("orKeyInput").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); void connectOpenRouter(); } });
 $("btnTheme").addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = next;
@@ -699,10 +613,8 @@ $("scopeCovered").innerHTML = SCOPE_COVERED.map((s) => `<li>${esc(s)}</li>`).joi
 $("scopeNot").innerHTML = SCOPE_NOT_COVERED.map((s) => `<li>${esc(s)}</li>`).join("");
 $("scopeNote").textContent = SCOPE_STATEMENT.note;
 void renderAll();
-// Tiered models: OpenRouter (if a key is connected) → local Qwen → mock.
-// The local model auto-loads in parallel; chat stays locked until a real
-// tier can answer (see updateButtons/sendBoth).
+// Fully local: the WebLLM model auto-loads on open; chat stays locked until
+// it resolves (mock only if the local load genuinely fails).
 attachResponder();
 modelReadyPromise = loadLocalModel();
-if (openRouterKey) $("modelName").textContent = "OpenRouter · openrouter/free (first)";
 updateButtons();

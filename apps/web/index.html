@@ -28,12 +28,7 @@
         <button id="btnReset" class="btn ghost" type="button">Reset</button>
         <p id="modelStatus" class="model-status" role="status">Loading a real local model…</p>
         <progress id="modelProgress" class="model-progress" max="100" value="0" hidden aria-label="Local model download progress"></progress>
-        <div class="or-key-row">
-          <label class="sr-only" for="orKeyInput">OpenRouter API key</label>
-          <input id="orKeyInput" class="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="OpenRouter API key — free router first" />
-          <button id="btnOrKey" class="btn small" type="button">Use OpenRouter first</button>
-        </div>
-        <p class="or-note">Order: OpenRouter free router → local Qwen2.5-1.5B → mock fallback. Or set <span class="mono">VITE_OPENROUTER_API_KEY</span> in <span class="mono">apps/web/.env</span> (gitignored; see <span class="mono">.env.example</span>) and skip pasting. A pasted key stays in this tab's session only.</p>
+        <p class="or-note">Fully local: no API keys, no external model service. Qwen2.5-1.5B runs in your browser via WebLLM; the mock is only a last-resort fallback if WebGPU cannot load.</p>
       </div>
     </header>
 
@@ -179,7 +174,7 @@
     </main>
 
     <footer class="foot">
-      <p><strong>Model:</strong> <span id="modelName">loading Qwen2.5-1.5B (WebLLM)…</span> Model order: OpenRouter's free router first (when you connect a key above), then a real local Qwen2.5-1.5B via WebLLM (auto-loads on page open), then a deterministic mock model only as last-resort fallback. Leakage here always comes from the context each agent actually sends, never from a faked score.</p>
+      <p><strong>Model:</strong> <span id="modelName">loading Qwen2.5-1.5B (WebLLM)…</span> Fully local: a real Qwen2.5-1.5B model auto-loads via WebLLM on page open (chat stays locked until it is ready), with a deterministic mock model only as last-resort fallback if WebGPU cannot load. No API keys and no external model service are used. Leakage here always comes from the context each agent actually sends, never from a faked score.</p>
       <p>All cryptography runs locally in your browser (Web Crypto + noble). Nothing is uploaded. The same core powers the CLI verifier: <span class="mono">npm run demo</span> · <span class="mono">npm run verify -- receipt.json</span></p>
     </footer>
 
