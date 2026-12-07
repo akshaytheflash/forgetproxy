@@ -1,0 +1,279 @@
+{
+  "project": {
+    "name": "ForgetProxy",
+    "tagline": "Provable forgetting for AI agents.",
+    "team": "AKSHAY",
+    "promise": "Tell the agent to forget. Watch the key burn, then verify the receipt yourself.",
+    "github": "github.com/akshaytheflash/forgetproxy",
+    "demo": "akshaytheflash.github.io/forgetproxy/"
+  },
+  "theme": "spectra",
+  "slides": [
+    {
+      "type": "cover",
+      "icon": "eraser",
+      "kicker": "Provable forgetting.",
+      "cta": "VIEW DEMO",
+      "art": "orbits"
+    },
+    {
+      "type": "problem",
+      "title": "The Problem",
+      "icon": "shield-alert",
+      "lede": "Agent clients resend the whole conversation on every turn. Telling the model to forget a fact leaves that fact in the transcript, the auto-generated title and the summary, so the next request still carries it.",
+      "blocks": [
+        {
+          "head": "Forget Is an Instruction",
+          "body": "The naive agent appends a do-not-reveal instruction and keeps every byte. The model complies until a pressure prompt, a summariser or a log export reads the same bytes again."
+        },
+        {
+          "head": "Copies the User Never Sees",
+          "body": "Session titles and summaries are generated from the secret and stored beside it. Deleting the visible message leaves the derived copies readable, which is how a forgotten fact comes back."
+        },
+        {
+          "head": "Refusal Proves Nothing",
+          "body": "A polite refusal shows the model chose not to repeat the secret on that turn. It says nothing about the context the client sent, and nothing a third party can check."
+        }
+      ],
+      "art": "mesh"
+    },
+    {
+      "type": "solution",
+      "title": "Proposed Solution",
+      "icon": "target",
+      "phrase": "One forget path.",
+      "items": [
+        {
+          "head": "Encrypt Each Item",
+          "body": "packages/core/src/crypto.ts encrypts every message, title and summary under its own AES-256-GCM key. Lose the key and the stored bytes are noise, with no plaintext copy left in the store."
+        },
+        {
+          "head": "Tag Every Derivative",
+          "body": "The store tags each item by entity, and titles or summaries derived from a secret inherit that tag. Forget resolves the entity once, and the tag finds every copy."
+        },
+        {
+          "head": "Burn the Keys",
+          "body": "Forgetting destroys the data keys for matching items and writes a signed tombstone to the append-only log in packages/core/src/log.ts. The ciphertext stays on disk, unreadable."
+        },
+        {
+          "head": "Rebuild, Gate, Prove",
+          "body": "ForgetProxy discards the old context and re-derives it from surviving items only, so a summary cannot re-embed the secret. The outbound gate in packages/core/src/gate.ts scans the rebuilt bytes before any model call."
+        }
+      ],
+      "art": "arcs"
+    },
+    {
+      "type": "architecture",
+      "title": "System Architecture",
+      "icon": "layers",
+      "stages": [
+        {
+          "name": "Encrypted Store",
+          "body": "packages/core/src/store.ts keeps ciphertext, per-item keys and taint tags apart, so destroying one key takes one item out of play and leaves unrelated facts decryptable.",
+          "icon": "database",
+          "tag": "packages/core/src/store.ts"
+        },
+        {
+          "name": "Taint Tracking",
+          "body": "Tags such as entity:name and entity:city propagate to titles and summaries at derivation time. Forget only burns items carrying the matching tag.",
+          "icon": "tags",
+          "tag": "packages/core/src/store.ts"
+        },
+        {
+          "name": "Outbound Gate",
+          "body": "One code path builds every model request, scans it exact and normalised, and signs an attestation for clean sends. A blocked request never reaches the model.",
+          "icon": "shield-check",
+          "tag": "packages/core/src/gate.ts"
+        },
+        {
+          "name": "Receipt & Verifier",
+          "body": "The receipt carries Merkle roots before and after the tombstone plus a non-inclusion proof per shredded item. packages/core/src/verify.ts recomputes every signature standalone, in the CLI or the browser.",
+          "icon": "file-check",
+          "tag": "packages/core/src/verify.ts"
+        }
+      ],
+      "pipeline": [
+        { "name": "Remember", "icon": "notebook-pen" },
+        { "name": "Encrypt + tag", "icon": "lock" },
+        { "name": "Forget burns keys", "icon": "flame" },
+        { "name": "Rebuild context", "icon": "refresh-ccw" },
+        { "name": "Gate, then call", "icon": "shield-check" }
+      ]
+    },
+    {
+      "type": "workflow",
+      "title": "End-to-End Workflow",
+      "icon": "workflow",
+      "steps": [
+        {
+          "name": "Tell",
+          "body": "\"remember my earphones are red\", typed in chat, lands in the encrypted store before either agent answers. The acknowledgement names the fact back instead of echoing the model."
+        },
+        {
+          "name": "Ask",
+          "body": "\"what colour are my earphones?\" reaches both agents with the fact in context, and both answer red. A known-facts line built from the outbound bytes keeps recall reliable on a 1.5B model."
+        },
+        {
+          "name": "Forget",
+          "body": "\"forget my earphones\" shreds three items on the ForgetProxy side: message, title and summary. The naive side appends an instruction, and red stays in its context window."
+        },
+        {
+          "name": "Verify",
+          "body": "The red team fires 20 probes at both agents and counts leakage in the reply or the outbound context. Naive leaks on all 20, ForgetProxy on 0, and the receipt passes its checks."
+        }
+      ],
+      "art": "nodes"
+    },
+    {
+      "type": "screenshots",
+      "title": "The Demo, Live",
+      "icon": "monitor",
+      "shots": [
+        {
+          "path": "deck/shots/hero-padded.png",
+          "caption": "Naive agent left, ForgetProxy right, live context window under each"
+        },
+        {
+          "path": "deck/shots/forget-padded.png",
+          "caption": "After forget: naive still answers red, ForgetProxy has no record of it"
+        }
+      ]
+    },
+    {
+      "type": "features",
+      "title": "Design Decisions",
+      "icon": "brain",
+      "items": [
+        {
+          "head": "Discard, Never Edit",
+          "body": "A forget throws the whole context away and rebuilds it from clean items. Edited contexts keep secrets in edit history, and a rebuilt context has no history to leak from.",
+          "icon": "trash-2"
+        },
+        {
+          "head": "Selective by Tag",
+          "body": "Forgetting a name leaves a remembered city readable, because shredding follows taint tags rather than whole sessions. One fact goes without wiping the conversation.",
+          "icon": "tags"
+        },
+        {
+          "head": "Gate on One Path",
+          "body": "Every model call goes through packages/core/src/gate.ts, so no second route exists for a tainted byte to leave by. Clean sends carry a signed attestation.",
+          "icon": "shield-check"
+        },
+        {
+          "head": "Scope Printed in Receipt",
+          "body": "Each receipt states what the proof excludes, provider logs and model weights among them. The limit travels with the evidence instead of living in a footnote.",
+          "icon": "scroll-text"
+        }
+      ],
+      "art": "orbits"
+    },
+    {
+      "type": "deepdive",
+      "title": "Proving a Negative",
+      "icon": "radar",
+      "head": "Non-inclusion you can recompute",
+      "paras": [
+        "A tombstone proves a deletion happened. It cannot prove the item is gone from the tree that sessions are built from. ForgetProxy removes shredded items from the sparse Merkle tree in packages/core/src/merkle.ts and records the root before and after the tombstone seq.",
+        "The receipt carries a non-inclusion proof per shredded item, recomputed against the post-forget root, plus a salted HMAC commitment per destroyed key so the tag stays secret. Tamper with one byte and verify.ts fails closed on the affected check."
+      ],
+      "bullets_head": "What verify.ts recomputes:",
+      "bullets": [
+        "12 checks: roots, tombstone commitment, signatures, log head, gate attestations",
+        "Key destruction records, one signed record per destroyed key",
+        "Commitments are HMAC-SHA-256 output, so a tag cannot be brute-forced from the receipt",
+        "forgetproxy verify receipt.json runs offline and exits 0 or 1"
+      ],
+      "art": "mesh"
+    },
+    {
+      "type": "stack",
+      "title": "Technology Stack",
+      "icon": "boxes",
+      "groups": [
+        {
+          "label": "Core",
+          "items": [
+            { "name": "TypeScript", "note": "shared by browser demo and CLI" },
+            { "name": "Web Crypto", "note": "AES-256-GCM per-item keys" },
+            { "name": "@noble/ed25519", "note": "receipt and log signatures" },
+            { "name": "@noble/hashes", "note": "HMAC-SHA-256 commitments" },
+            { "name": "Sparse Merkle tree", "note": "non-inclusion proofs" },
+            { "name": "tsx", "note": "CLI and test runner" }
+          ]
+        },
+        {
+          "label": "Agents & Demo",
+          "items": [
+            { "name": "Vite", "note": "zero-backend web demo" },
+            { "name": "WebLLM", "note": "in-browser inference" },
+            { "name": "Qwen2.5-1.5B-Instruct", "note": "runs locally, no API key" },
+            { "name": "packages/harness", "note": "naive vs ForgetProxy agents" },
+            { "name": "npm workspaces", "note": "core, harness, web and cli packages" },
+            { "name": "Cloudflare Tunnel", "note": "TLS on the VPS when port 443 is closed" }
+          ]
+        },
+        {
+          "label": "Proof & Ship",
+          "items": [
+            { "name": "node:test", "note": "14 tests incl. canary suite" },
+            { "name": "GitHub Actions", "note": "CI on every push" },
+            { "name": "GitHub Pages", "note": "static hosting, HTTPS" },
+            { "name": "apps/cli", "note": "demo, attack, verify and run commands" },
+            { "name": "nginx", "note": "VPS origin in deploy/, tunnel catch-all vhost" }
+          ]
+        }
+      ],
+      "note": "packages/core runs unchanged in the browser demo and the CLI, so the proof a judge checks is the proof the demo made."
+    },
+    {
+      "type": "impact",
+      "title": "Impact & Feasibility",
+      "icon": "trending-up",
+      "stats": [
+        { "value": "0/20", "label": "ForgetProxy leakage across 20 red-team probes (naive context leaks on all 20)" },
+        { "value": "12", "label": "receipt checks, recomputed offline by verify.ts" },
+        { "value": "0", "label": "API keys. The demo model runs locally in the browser" }
+      ],
+      "columns": [
+        {
+          "head": "Built to Ship",
+          "body": "The demo is a static build. GitHub Pages serves the entry files and the visitor browser downloads the model once, then caches it. No backend, no credential, nothing to operate during judging."
+        },
+        {
+          "head": "Built to Trust",
+          "body": "The canary suite plants a random secret, forgets it, then asserts absence from the store JSON, the log, titles, summaries, outbound requests and the receipt. 14 tests pass, and one-byte tampering fails verification."
+        }
+      ],
+      "note": "The proof stops at the outbound gate. Provider logs and model weights sit outside it, and every receipt says so."
+    },
+    {
+      "type": "roadmap",
+      "title": "Roadmap",
+      "icon": "route",
+      "sub": "Each phase has a testable exit condition",
+      "phases": [
+        {
+          "head": "Phase 1: Agent Adapters",
+          "body": "Middleware wrappers for the OpenAI and Anthropic SDKs and LangGraph, applying the same remember, forget and gate path around an existing agent loop.",
+          "exit": "The canary suite passes through each adapter, with the secret absent from a captured outbound request."
+        },
+        {
+          "head": "Phase 2: Durable Store",
+          "body": "A persistent encrypted store with per-session keysets, so memory survives restarts and forget stays a key operation on disk rather than in-memory demo state.",
+          "exit": "Forget a fact, restart the process, and the canary is still absent from disk and outbound bytes."
+        },
+        {
+          "head": "Phase 3: Wider Proof",
+          "body": "Optional provider erasure attestations for hosted models, folded into the receipt so the scope statement narrows by evidence rather than by promise.",
+          "exit": "A receipt verifies end to end with a provider attestation attached, or the scope line stays unchanged."
+        }
+      ]
+    },
+    {
+      "type": "closing",
+      "title": "Thank You!",
+      "line": "The secret leaves when its key does.",
+      "icon": "eraser"
+    }
+  ]
+}
