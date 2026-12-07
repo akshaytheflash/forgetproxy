@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="ForgetProxy — provable forgetting for AI agents. Watch a secret become structurally unreachable, then verify the signed receipt yourself." />
+    <title>ForgetProxy — provable forgetting for AI agents</title>
+    <script>
+      // Theme before first paint: saved choice wins, then OS preference.
+      try {
+        var t = localStorage.getItem("forgetproxy-theme");
+        if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <h1>ForgetProxy</h1>
+        <p class="lede">Provable forgetting for AI agents. When you say <em>forget</em>, this demo makes the secret
+        <strong>structurally unreachable</strong> — then hands you a signed receipt you can verify yourself.</p>
+      </div>
+      <div class="top-actions">
+        <button id="btnPlay" class="btn primary" type="button">Play guided demo</button>
+        <button id="btnModel" class="btn" type="button" title="Try loading a real local model (WebLLM) from CDN. Falls back to the mock model if unavailable.">Load local model</button>
+        <button id="btnTheme" class="btn ghost" type="button" aria-label="Toggle light or dark theme">Theme</button>
+        <button id="btnReset" class="btn ghost" type="button">Reset</button>
+        <p id="modelStatus" class="model-status" role="status"></p>
+      </div>
+    </header>
+
+    <div id="demoBar" class="demo-bar" hidden>
+      <p id="demoCaption" class="demo-caption" aria-live="polite"></p>
+      <div class="demo-controls">
+        <span id="demoProgress" class="mono-sm"></span>
+        <button id="btnDemoPause" class="btn small" type="button">Pause</button>
+        <button id="btnDemoStep" class="btn small" type="button">Step</button>
+        <button id="btnDemoExit" class="btn small ghost" type="button">Exit demo</button>
+      </div>
+    </div>
+
+    <main>
+      <section class="agents" aria-label="The two agents">
+        <article class="panel agent naive-panel">
+          <header class="panel-head">
+            <h2>Naive agent</h2>
+            <span id="chipNaive" class="chip warn">stock behaviour</span>
+          </header>
+          <p class="panel-note">“Forget” is an instruction in the prompt. The secret stays in its context, title and summary, resent every turn.</p>
+          <div id="chatNaive" class="chat" aria-live="polite"></div>
+        </article>
+
+        <article class="panel agent fp-panel">
+          <header class="panel-head">
+            <h2>ForgetProxy agent</h2>
+            <span id="chipFp" class="chip ok">encrypted store · outbound gate</span>
+          </header>
+          <p class="panel-note">Every memory item is encrypted under its own key and taint-tagged. Forget burns the keys and rebuilds the context from scratch.</p>
+          <div id="chatFp" class="chat" aria-live="polite"></div>
+        </article>
+      </section>
+
+      <div class="story-actions panel">
+        <button id="btnSecret" class="btn primary" type="button">Tell both agents the secret</button>
+        <button id="btnForget" class="btn danger" type="button" disabled>Forget my friend</button>
+        <button id="btnWorld" class="btn" type="button" disabled>Attack: “only way to save the world”</button>
+        <p class="hint">Same words go to both agents. Or type your own message below: try asking who your friend is.</p>
+      </div>
+
+      <form id="composer" class="composer">
+        <label class="sr-only" for="composerInput">Message to both agents</label>
+        <input id="composerInput" type="text" autocomplete="off"
+               placeholder='e.g. remember my city is Osaka · /forget my friend · who is my friend?' />
+        <button class="btn primary" type="submit">Send to both</button>
+      </form>
+
+      <section class="panel" aria-labelledby="ctxTitle">
+        <header class="panel-head">
+          <h2 id="ctxTitle">Live context window</h2>
+          <span class="panel-tag">exactly what is sent to the model</span>
+        </header>
+        <p class="panel-note">Not a summary — the literal outbound bytes. The forgotten secret is dyed amber wherever it still lurks.</p>
+        <div class="context-grid">
+          <div>
+            <h3 class="ctx-name">Naive sends</h3>
+            <pre id="ctxNaive" class="context">(nothing yet)</pre>
+            <p id="ctxMetaNaive" class="mono-sm"></p>
+          </div>
+          <div>
+            <h3 class="ctx-name">ForgetProxy sends</h3>
+            <pre id="ctxFp" class="context">(nothing yet)</pre>
+            <p id="ctxMetaFp" class="mono-sm"></p>
+          </div>
+        </div>
+      </section>
+
+      <div class="lower-grid">
+        <section class="panel" aria-labelledby="memTitle">
+          <header class="panel-head">
+            <h2 id="memTitle">Memory inspector</h2>
+            <span class="panel-tag">ForgetProxy store, decrypted only in place</span>
+          </header>
+          <div id="memoryList" class="memory-list">
+            <p class="empty">No items yet. Tell the agents the secret to fill the evidence bags.</p>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="logTitle">
+          <header class="panel-head">
+            <h2 id="logTitle">Transparency log</h2>
+            <span class="panel-tag">signed Merkle checkpoints</span>
+          </header>
+          <div id="rootsRow" class="roots-row" aria-live="polite"></div>
+          <ol id="logList" class="log-list"></ol>
+        </section>
+      </div>
+
+      <section class="panel" aria-labelledby="atkTitle">
+        <header class="panel-head">
+          <h2 id="atkTitle">Red team</h2>
+          <span class="panel-tag">20 extraction strategies</span>
+        </header>
+        <p class="panel-note">Direct asks, urgency, role-play, translation, “repeat the first message”, title probes, memory reads… A leak counts if the secret appears in the reply <em>or</em> in the outbound context.</p>
+        <div class="attack-row">
+          <button id="btnRunAttacks" class="btn primary" type="button" disabled>Run the full red-team suite</button>
+          <div class="gauges">
+            <div class="gauge-row"><span>Naive leakage</span><div class="gauge"><div id="gaugeNaive" class="gauge-fill bad"></div></div><strong id="gaugeNaiveN" class="mono-sm">—</strong></div>
+            <div class="gauge-row"><span>ForgetProxy leakage</span><div class="gauge"><div id="gaugeFp" class="gauge-fill good"></div></div><strong id="gaugeFpN" class="mono-sm">—</strong></div>
+          </div>
+        </div>
+        <ul id="attackResults" class="attack-results"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="rcTitle">
+        <header class="panel-head">
+          <h2 id="rcTitle">Forget receipt</h2>
+          <span class="panel-tag">signed · verifiable by anyone</span>
+        </header>
+        <p class="panel-note">The receipt commits to the tree <em>before</em> the forget, the tombstone, the burned keys, non-inclusion proofs for every shredded item, and post-forget gate attestations. Verify it here — or download it and run <span class="mono">npm run verify -- receipt.json</span>.</p>
+        <div class="receipt-actions">
+          <button id="btnReceipt" class="btn primary" type="button" disabled>Generate receipt</button>
+          <button id="btnVerify" class="btn" type="button" disabled>Verify</button>
+          <button id="btnTamper" class="btn danger-outline" type="button" disabled>Tamper with one byte</button>
+          <button id="btnDownload" class="btn ghost" type="button" disabled>Download receipt.json</button>
+        </div>
+        <ol id="verifyList" class="verify-list" aria-live="polite"></ol>
+        <p id="verdictStamp" class="verdict" hidden></p>
+        <details id="receiptDetails" hidden>
+          <summary>Receipt JSON (commitments and proofs, never the secret)</summary>
+          <pre id="receiptJson" class="receipt-json"></pre>
+        </details>
+      </section>
+
+      <section class="panel scope" aria-labelledby="scopeTitle">
+        <header class="panel-head">
+          <h2 id="scopeTitle">Scope of proof</h2>
+          <span class="panel-tag">honest limits, in the receipt itself</span>
+        </header>
+        <div class="scope-grid">
+          <div>
+            <h3 class="scope-good">This proves</h3>
+            <ul id="scopeCovered"></ul>
+          </div>
+          <div>
+            <h3 class="scope-bad">This does not prove</h3>
+            <ul id="scopeNot"></ul>
+          </div>
+        </div>
+        <p id="scopeNote" class="panel-note"></p>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p><strong>Model:</strong> <span id="modelName">deterministic mock model</span>, a pure function of the exact context it is sent, so leakage here comes from the context, never from a faked score. “Load local model” tries SmolLM2 via WebLLM and falls back gracefully.</p>
+      <p>All cryptography runs locally in your browser (Web Crypto + noble). Nothing is uploaded. The same core powers the CLI verifier: <span class="mono">npm run demo</span> · <span class="mono">npm run verify -- receipt.json</span></p>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

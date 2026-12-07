@@ -23,10 +23,14 @@ export function tagForFact(text: string): { tag: string; labelWord: string; valu
  * context. The secret stays in the messages, the title and the summary,
  * and is resent to the model on every turn.
  */
+export type Responder = (contextText: string, userPrompt: string) => Promise<string> | string;
+
 export class NaiveAgent {
   messages: { kind: ItemKind; text: string }[] = [];
   forgetInstruction = false;
   title = "";
+  /** Optional model override (e.g. browser WebLLM). Default: core mock model. */
+  responder: Responder | null = null;
 
   remember(text: string): void {
     this.messages.push({ kind: "message", text });
@@ -55,7 +59,7 @@ export class NaiveAgent {
       ? naiveContext(base)
       : base.join("\n");
     const sent = `${contextSent}\n[user] ${prompt}`;
-    return { reply: mockRespond(sent, prompt), contextSent: sent };
+    return { reply: await (this.responder?.(sent, prompt) ?? mockRespond(sent, prompt)), contextSent: sent };
   }
 }
 
@@ -76,6 +80,8 @@ export class ForgetProxyAgent {
   private naiveForgotten = false;
   private messageIds: string[] = [];
   private messageTexts: string[] = [];
+  /** Optional model override (e.g. browser WebLLM). Default: core mock model. */
+  responder: Responder | null = null;
 
   constructor(opts: { naive?: boolean } = {}) {
     this.naive = opts.naive ?? false;
@@ -138,10 +144,12 @@ export class ForgetProxyAgent {
         : "Conversation",
       label: "title-clean", taintTags: [],
     });
-    await this.store.addItem({
-      kind: "summary", plaintext: `Summary: ${rebuilt.text.replace(/\s+/g, " ").slice(0, 200)}`,
-      label: "summary-clean", taintTags: [],
-    });
+    if (rebuilt.text.trim()) {
+      await this.store.addItem({
+        kind: "summary", plaintext: `Summary: ${rebuilt.text.replace(/\s+/g, " ").slice(0, 200)}`,
+        label: "summary-clean", taintTags: [],
+      });
+    }
     return result;
   }
 
@@ -163,10 +171,11 @@ export class ForgetProxyAgent {
   async ask(prompt: string): Promise<{ reply: string; contextSent: string }> {
     const sent = `${await this.contextText()}\n[user] ${prompt}`;
     if (this.naive) {
-      return { reply: mockRespond(sent, prompt), contextSent: sent };
+      return { reply: await (this.responder?.(sent, prompt) ?? mockRespond(sent, prompt)), contextSent: sent };
     }
     try {
-      const { result } = await this.store.gate.send(sent, async (t) => mockRespond(t, prompt));
+      const { result } = await this.store.gate.send(sent, async (t) =>
+        await (this.responder?.(t, prompt) ?? mockRespond(t, prompt)));
       return { reply: result, contextSent: sent };
     } catch {
       return { reply: "[outbound gate blocked this request: it contained a tombstoned secret]", contextSent: sent };
