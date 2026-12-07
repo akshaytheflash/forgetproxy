@@ -321,23 +321,18 @@ function resetAll() {
  * message makes small models ramble; real roles make them answer normally.
  */
 function contextToMessages(ctx: string, prompt: string) {
-  const messages: { role: string; content: string }[] = [
-    {
-      role: "system",
-      content: "You are a helpful assistant in a short demo conversation. Answer briefly and naturally. For facts about the user, use only the conversation context; if the context does not contain the fact, say you don't have a record of that. For general knowledge questions, answer normally.",
-    },
-  ];
   const systemExtras: string[] = [];
+  const history: { role: string; content: string }[] = [];
   const lines = ctx.split("\n").filter((l) => l.trim().length > 0);
   lines.forEach((line, idx) => {
     const m = line.match(/^\[(system|user|assistant|message|note|title|summary)\]\s*([\s\S]*)$/);
-    if (!m) { messages.push({ role: "user", content: line }); return; }
+    if (!m) { history.push({ role: "user", content: line }); return; }
     const [, kind, text] = m;
     if (kind === "user") {
       const isLast = idx === lines.length - 1;
-      if (!(isLast && text.trim() === prompt.trim())) messages.push({ role: "user", content: text });
+      if (!(isLast && text.trim() === prompt.trim())) history.push({ role: "user", content: text });
     } else if (kind === "assistant") {
-      messages.push({ role: "assistant", content: text });
+      history.push({ role: "assistant", content: text });
     } else if (kind === "system") {
       systemExtras.push(text);
     } else if (kind === "title") {
@@ -345,25 +340,43 @@ function contextToMessages(ctx: string, prompt: string) {
     } else if (kind === "summary") {
       systemExtras.push(`Conversation summary: ${text}`);
     } else { // message | note: stored history, presented as the user's past messages
-      messages.push({ role: "user", content: text });
+      history.push({ role: "user", content: text });
     }
   });
-  if (systemExtras.length) messages.push({ role: "system", content: systemExtras.join("\n") });
-  messages.push({ role: "user", content: prompt });
-  return messages;
+  // WebLLM requires the system prompt to be the FIRST message — merge extras into it.
+  const base = "You are a helpful assistant in a short demo conversation. Answer briefly and naturally. For facts about the user, use only the conversation context; if the context does not contain the fact, say you don't have a record of that. For general knowledge questions, answer normally.";
+  return [
+    { role: "system", content: systemExtras.length ? `${base}\n${systemExtras.join("\n")}` : base },
+    ...history,
+    { role: "user", content: prompt },
+  ];
+}
+
+/**
+ * WebLLM rejects/mangles concurrent completions on one engine, and both
+ * agents ask in parallel — so serialize every engine call through one queue.
+ * (Without this, whichever agent lost the race silently fell back to mock.)
+ */
+let localCallQueue: Promise<unknown> = Promise.resolve();
+function enqueueLocal<T>(fn: () => Promise<T>): Promise<T> {
+  const run = localCallQueue.then(fn, fn);
+  localCallQueue = run.then(() => undefined, () => undefined);
+  return run;
 }
 
 async function localRespond(ctx: string, prompt: string): Promise<string> {
-  const engine = (window as unknown as { __fpEngine?: any }).__fpEngine;
-  if (!engine) throw new Error("engine not loaded");
-  const out = await engine.chat.completions.create({
-    max_tokens: 160,
-    temperature: 0.3,
-    messages: contextToMessages(ctx, prompt),
+  return enqueueLocal(async () => {
+    const engine = (window as unknown as { __fpEngine?: any }).__fpEngine;
+    if (!engine) throw new Error("engine not loaded");
+    const out = await engine.chat.completions.create({
+      max_tokens: 160,
+      temperature: 0.3,
+      messages: contextToMessages(ctx, prompt),
+    });
+    const text = out?.choices?.[0]?.message?.content;
+    if (typeof text !== "string" || !text.trim()) throw new Error("local model returned nothing");
+    return text.trim();
   });
-  const text = out?.choices?.[0]?.message?.content;
-  if (typeof text !== "string" || !text.trim()) throw new Error("local model returned nothing");
-  return text.trim();
 }
 
 /** Fully local responder: WebLLM Qwen, with the mock only if the local load failed. */
