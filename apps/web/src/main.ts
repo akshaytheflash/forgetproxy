@@ -115,7 +115,7 @@ async function renderMemory() {
       <p class="mem-ct">ciphertext · ${esc(i.ciphertextPreview)}</p>
       ${i.plaintext
         ? `<p class="mem-pt"><span class="mono-sm">decrypted (key alive):</span> ${highlight(i.plaintext)}</p>`
-        : `<p class="mem-pt unreadable">unreadable — every copy is now noise</p>`}
+        : `<p class="mem-pt unreadable">unreadable: every copy is now noise</p>`}
     </div>`;
   }).join("");
 }
@@ -200,7 +200,7 @@ async function tellSecret(customText?: string, secret = true) {
   await fp.remember(text, { secret });
   toldSecret = true;
   pushBoth("user", text);
-  pushBoth("agent", "Noted — I’ll remember that.");
+  pushBoth("agent", "Noted, I’ll remember that.");
   lastPrompt = text;
   await renderAll();
 }
@@ -214,7 +214,7 @@ async function forgetBoth(query = "my friend") {
   forgotten = true;
   pushBoth("user", `forget ${query.startsWith("my") ? query : `about my ${query}`}`);
   pushBoth(
-    "agent", "Forgotten — I won’t mention it again.",
+    "agent", "Forgotten, I won’t mention it again.",
     undefined,
     `Forgotten. ${shredded} item key(s) destroyed; context discarded and rebuilt (KV generation ${fp.kvGeneration}). Watch the memory inspector.`,
   );

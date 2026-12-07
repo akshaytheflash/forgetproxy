@@ -8,4 +8,4 @@
 - [x] Phase 6 — impeccable critique/polish passes (detector + finish review fix batch)
 - [x] Phase 7 — guided demo mode (browser playthrough verified 11/11 steps)
 - [x] Phase 8 — docs + DEMO-SCRIPT.md + DESIGN.md
-- [ ] Phase 9 — fresh-clone test, screenshots, bundle check
+- [x] Phase 9 — fresh-clone test (install/test/demo/verify/build all pass from a clean clone), screenshots, bundle 57 KB JS / 22.6 KB gzip; impeccable finish review: ship

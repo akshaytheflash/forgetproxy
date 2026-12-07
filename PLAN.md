@@ -52,33 +52,33 @@ here (SPEC rule: "make a reasonable decision, note it in PLAN.md, and keep movin
 
 - [x] **1. Explore + plan.** Clone/explore opencode → `docs/ARCHITECTURE-NOTES.md`;
       this file; `PRODUCT.md` (impeccable init, inferred from SPEC); `CHECKLIST.md`.
-- [ ] **2. `packages/core`.** AES-256-GCM per-item encryption, keystore +
+- [x] **2. `packages/core`.** AES-256-GCM per-item encryption, keystore +
       crypto-shredding, taint tracking + derivation inheritance, context
       rebuild, outbound gate (exact + normalized scan, signed attestations),
       sparse Merkle tree + non-inclusion proofs, append-only signed
       transparency log, Forget Receipt, standalone verifier (pure function
       usable in CLI and browser). Unit tests incl. tamper tests.
-- [ ] **3. Harness.** Encrypted session store wiring, `/remember` `--secret`,
+- [x] **3. Harness.** Encrypted session store wiring, `/remember` `--secret`,
       `/forget` with confirmation list, `/receipt`, naive-mode toggle,
       outbound gate on the single model-call path, `forgetproxy run`
       terminal loop with legible PASS/FAIL output.
-- [ ] **4. Red team + canary.** ~20 attack strategies, leakage scoring
+- [x] **4. Red team + canary.** ~20 attack strategies, leakage scoring
       (reply contains secret OR outbound context contains secret),
       canary suite: plant random canary → forget → assert absent from store
       JSON, log, titles, summaries, outbound requests, receipt; attacker
       score 0 on ForgetProxy, non-zero in naive mode.
-- [ ] **5. Web demo.** Vite app wired to core: split Naive vs ForgetProxy,
+- [x] **5. Web demo.** Vite app wired to core: split Naive vs ForgetProxy,
       visible context window, memory inspector, Merkle/log timeline,
       receipt + verify + tamper button, attack panel + leakage gauge,
       scope-of-proof card, mock model (+ optional WebLLM button).
-- [ ] **6. UI polish (impeccable).** Forensic-evidence-desk world (see
+- [x] **6. UI polish (impeccable).** Forensic-evidence-desk world (see
       PRODUCT.md/DESIGN.md), critique + polish passes, detector run,
       a11y/responsive checks, screenshots.
-- [ ] **7. Guided demo mode.** Scripted 3-minute auto-running tour with
+- [x] **7. Guided demo mode.** Scripted 3-minute auto-running tour with
       captions, pause/step; 60-second fallback script.
-- [ ] **8. Docs.** README, how-it-works, walkthrough, technical, threat-model,
+- [x] **8. Docs.** README, how-it-works, walkthrough, technical, threat-model,
       DEMO-SCRIPT.md.
-- [ ] **9. Final pass.** Fresh-clone test (3 commands, fallback without
+- [x] **9. Final pass.** Fresh-clone test (3 commands, fallback without
       WebGPU), bundle/load check, screenshots, final checklist vs SPEC §9.
 
 ## Acceptance mapping (SPEC §9)

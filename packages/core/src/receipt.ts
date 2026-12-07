@@ -11,7 +11,7 @@ export const SCOPE_COVERED = [
 export const SCOPE_NOT_COVERED = [
   "The remote model provider's own logs, retries, abuse-monitoring copies, or training data / model weights.",
   "Copies made outside the harness (screenshots, exports taken before forgetting, another app reading the plaintext while it lived).",
-  "A provider that received the secret before this forget event — crypto-shredding cannot reach what already left.",
+  "A provider that received the secret before this forget event: crypto-shredding cannot reach what already left.",
 ];
 
 export const SCOPE_STATEMENT = {
