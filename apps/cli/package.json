@@ -1,0 +1,11 @@
+{
+  "name": "@forgetproxy/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "forgetproxy": "./src/main.ts" },
+  "dependencies": {
+    "@forgetproxy/core": "*",
+    "@forgetproxy/harness": "*"
+  }
+}

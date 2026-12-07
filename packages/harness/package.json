@@ -1,0 +1,9 @@
+{
+  "name": "@forgetproxy/harness",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/agent.ts",
+  "exports": { ".": "./src/agent.ts" },
+  "dependencies": { "@forgetproxy/core": "*" }
+}

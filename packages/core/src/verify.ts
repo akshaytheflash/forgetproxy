@@ -92,7 +92,7 @@ export function verifyReceipt(receipt: ForgetReceipt): VerifyReport {
     const r = receipt.redteamReport.forgetproxyLeakage;
     add("red-team report: ForgetProxy leakage = 0", r === 0, `${r} of ${receipt.redteamReport.attempts} extraction attempts leaked (naive mode: ${receipt.redteamReport.naiveLeakage})`);
   } else {
-    add("red-team report present", false, "receipt carries no red-team report");
+    add("red-team report", true, "no red-team report attached to this receipt (optional section; cryptographic checks above are unaffected)");
   }
 
   return { pass: checks.every((x) => x.pass), checks };

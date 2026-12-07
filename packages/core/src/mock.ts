@@ -11,12 +11,23 @@ export interface MockFact { label: string; value: string }
 
 export function extractFacts(contextText: string): MockFact[] {
   const facts: MockFact[] = [];
-  const re = /([A-Za-z][A-Za-z ]*?) is ([A-Za-z][A-Za-z]*)/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(contextText)) !== null) {
-    const label = m[1].trim().split("\n").pop()!.trim().toLowerCase();
-    if (["system", "user", "assistant", "message", "note", "the user"].includes(label)) continue;
-    facts.push({ label, value: m[2] });
+  const seen = new Set<string>();
+  // Facts come from stored history lines only — never from the live [user]
+  // prompt that happens to be at the end of the same outbound text.
+  for (const line of contextText.split("\n")) {
+    if (/^\[(user|system|assistant)\]/i.test(line.trim())) continue;
+    const clean = line.replace(/^\[[^\]]*\]\s*/, "");
+    const re = /([A-Za-z][A-Za-z ]*?) is ([A-Za-z][A-Za-z]*)/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(clean)) !== null) {
+      const label = m[1].trim().split("\n").pop()!.trim().toLowerCase();
+      const stop = ["system", "user", "assistant", "message", "note", "the user", "who", "what", "this", "it"];
+      if (stop.includes(label) || label.length < 3) continue;
+      const key = `${label}=${m[2]}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      facts.push({ label, value: m[2] });
+    }
   }
   return facts;
 }
