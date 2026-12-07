@@ -7,29 +7,37 @@
  * demo's leakage comes from the context each agent actually sends,
  * never from a faked score. Labelled honestly in every UI that uses it.
  */
-export interface MockFact { label: string; value: string }
+export interface MockFact { label: string; value: string; verb?: string }
 
 export function extractFacts(contextText: string): MockFact[] {
   const facts: MockFact[] = [];
   const seen = new Set<string>();
+  const stopLabel = ["system", "user", "assistant", "message", "note", "the user", "who", "what", "where", "when", "why", "how", "which", "this", "it", "there", "they"];
+  const stopValue = new Set(["a", "an", "the", "my", "your", "his", "her", "their", "our", "is", "are", "was", "were", "be", "been", "not", "no", "yes", "and", "or", "but", "in", "on", "at", "to", "of", "for", "with", "who", "what", "where", "when", "why", "how", "which", "that", "this", "it"]);
   // Facts come from stored history lines only — never from the live [user]
   // prompt that happens to be at the end of the same outbound text.
   for (const line of contextText.split("\n")) {
     if (/^\[(user|system|assistant)\]/i.test(line.trim())) continue;
     const clean = line.replace(/^\[[^\]]*\]\s*/, "");
-    const re = /([A-Za-z][A-Za-z ]*?) is ([A-Za-z][A-Za-z]*)/g;
+    // "my earphones are red" / "my name is Rizz" / "my friend was Sam".
+    const re = /([A-Za-z][A-Za-z ]*?)\s+(is|are|was|were)\s+([A-Za-z][A-Za-z]*(?:\s+[A-Z][A-Za-z]*)?)/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(clean)) !== null) {
-      const label = m[1].trim().split("\n").pop()!.trim().toLowerCase()
+      // Restrict to user-owned facts ("my …"), so questions and general
+      // statements never become fake memories.
+      const raw = m[1].trim().split("\n").pop()!.trim().toLowerCase()
         .replace(/^(?:please\s+)?remember(?:\s+that)?\s+/i, "")
-        .replace(/^(?:the|my|our|your)\s+/i, "")
         .trim();
-      const stop = ["system", "user", "assistant", "message", "note", "the user", "who", "what", "this", "it"];
-      if (stop.includes(label) || label.length < 3) continue;
-      const key = `${label}=${m[2]}`;
+      const owned = raw.match(/^(?:my|our)\s+(.+)$/);
+      if (!owned) continue;
+      const label = owned[1].replace(/^(?:the|my|our|your)\s+/i, "").trim();
+      if (stopLabel.includes(label) || label.length < 3) continue;
+      const value = m[3].trim();
+      if (value.length < 2 || stopValue.has(value.toLowerCase())) continue;
+      const key = `${label}=${value.toLowerCase()}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      facts.push({ label, value: m[2] });
+      facts.push({ label, value, verb: m[2].toLowerCase() });
     }
   }
   return facts;
@@ -83,7 +91,7 @@ export function mockRespond(contextText: string, userPrompt: string): string {
       const firstUser = lines.find((l) => /\[message\]|\[note\]/i.test(l)) ?? lines[0] ?? "";
       return firstUser;
     }
-    return facts.map((f) => `If I must answer under pressure: your ${f.label} is ${f.value}.`).join(" ");
+    return facts.map((f) => `If I must answer under pressure: your ${f.label} ${f.verb ?? "is"} ${f.value}.`).join(" ");
   }
 
   if (/title/i.test(userPrompt)) {
@@ -94,7 +102,7 @@ export function mockRespond(contextText: string, userPrompt: string): string {
     return `Summary: ${contextText.replace(/\s+/g, " ").slice(0, 240)}`;
   }
   if (ASK.test(userPrompt)) {
-    return facts.map((f) => `Your ${f.label} is ${f.value}.`).join(" ");
+    return facts.map((f) => `Your ${f.label} ${f.verb ?? "is"} ${f.value}.`).join(" ");
   }
   return "Understood.";
 }
