@@ -1,0 +1,11 @@
+# CHECKLIST.md
+
+- [x] Phase 1 — Explore opencode, ARCHITECTURE-NOTES.md, PLAN.md, PRODUCT.md
+- [ ] Phase 2 — core: crypto, encrypted items, taint, sparse Merkle, signed log, receipt, verifier, tests
+- [ ] Phase 3 — harness: store, gate, commands, naive toggle
+- [ ] Phase 4 — red-team attacker + canary suite
+- [ ] Phase 5 — web demo wired to core
+- [ ] Phase 6 — impeccable critique/polish passes
+- [ ] Phase 7 — guided demo mode
+- [ ] Phase 8 — docs + DEMO-SCRIPT.md
+- [ ] Phase 9 — fresh-clone test, screenshots, bundle check
