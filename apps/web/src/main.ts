@@ -403,6 +403,7 @@ async function loadLocalModel() {
   btn.textContent = "Loading local model…";
   progress.hidden = false;
   progress.value = 0;
+  $("modelBanner").hidden = true;
   $("modelName").textContent = "loading Qwen2.5-1.5B (WebLLM)…";
   status.textContent = "Checking WebGPU for the real local model…";
   try {
@@ -410,19 +411,43 @@ async function loadLocalModel() {
     if (!gpu) throw new Error("WebGPU is not available in this browser");
     const adapter = await Promise.race([
       gpu.requestAdapter(),
-      new Promise((_resolve, reject) => setTimeout(() => reject(new Error("WebGPU adapter check timed out")), 6000)),
+      new Promise((_resolve, reject) => setTimeout(() => reject(new Error("WebGPU adapter check timed out")), 20000)),
     ]);
     if (!adapter) throw new Error("no WebGPU adapter on this device");
     status.textContent = "WebGPU found. Loading WebLLM… first download is ~1 GB, then it is cached locally.";
-    const webllm = await import(/* @vite-ignore */ "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.78/+esm") as any;
-    status.textContent = "Downloading Qwen2.5-1.5B-Instruct… 0%";
-    const engine = await webllm.CreateMLCEngine("Qwen2.5-1.5B-Instruct-q4f16_1-MLC", {
-      initProgressCallback: (p: any) => {
-        const pct = Math.round((p?.progress ?? 0) * 100);
-        progress.value = pct;
-        status.textContent = `Downloading Qwen2.5-1.5B-Instruct (real local model)… ${pct}%`;
-      },
-    });
+    // Retry across CDNs and precision variants before ever falling back to mock:
+    // a single flaky CDN/GPU-compile failure must not silently become mock answers.
+    const attempts = [
+      { cdn: "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.78/+esm", model: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", label: "jsDelivr · q4f16" },
+      { cdn: "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.78/+esm", model: "Qwen2.5-1.5B-Instruct-q4f32_1-MLC", label: "jsDelivr · q4f32" },
+      { cdn: "https://esm.run/@mlc-ai/web-llm@0.2.78", model: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", label: "esm.run · q4f16" },
+    ];
+    let engine: any = null;
+    let lastErr: unknown = null;
+    for (let i = 0; i < attempts.length && !engine; i++) {
+      const a = attempts[i];
+      try {
+        status.textContent = `Loading local model (attempt ${i + 1}/${attempts.length}: ${a.label})…`;
+        const webllm = await Promise.race([
+          import(/* @vite-ignore */ a.cdn) as Promise<any>,
+          new Promise((_resolve, reject) => setTimeout(() => reject(new Error("WebLLM library download timed out")), 30000)),
+        ]);
+        status.textContent = "Downloading Qwen2.5-1.5B-Instruct… 0%";
+        engine = await webllm.CreateMLCEngine(a.model, {
+          initProgressCallback: (p: any) => {
+            const pct = Math.round((p?.progress ?? 0) * 100);
+            progress.value = pct;
+            status.textContent = `Downloading Qwen2.5-1.5B-Instruct (real local model)… ${pct}%`;
+          },
+        });
+      } catch (err) {
+        lastErr = err;
+        console.warn(`Local model attempt ${i + 1} (${a.label}) failed:`, err);
+        progress.value = 0;
+        status.textContent = `Load attempt ${i + 1} failed (${err instanceof Error ? err.message : String(err)}). ${i + 1 < attempts.length ? "Retrying with another source…" : ""}`;
+      }
+    }
+    if (!engine) throw lastErr instanceof Error ? lastErr : new Error(String(lastErr ?? "local model load failed"));
     (window as unknown as { __fpEngine?: unknown }).__fpEngine = engine;
     attachResponder();
     responderOn = true;
@@ -438,6 +463,8 @@ async function loadLocalModel() {
     btn.textContent = "Retry local model";
     const reason = err instanceof Error ? err.message : String(err);
     status.textContent = `Real local model unavailable here (${reason}). Mock fallback is active — the forgetting proof does not depend on the model. Use Retry after enabling WebGPU.`;
+    $("modelBannerText").textContent = `Local model failed to load: ${reason}. You are seeing the labelled mock fallback below, not a real model. Retry, or enable WebGPU / hardware acceleration in your browser settings and reload.`;
+    $("modelBanner").hidden = false;
     console.warn("WebLLM load failed, mock fallback active:", err);
   } finally {
     modelLoading = false;
@@ -571,6 +598,7 @@ $("btnDownload").addEventListener("click", () => {
 });
 $("btnReset").addEventListener("click", () => resetAll());
 $("btnModel").addEventListener("click", () => void loadLocalModel());
+$("btnModelRetry").addEventListener("click", () => void loadLocalModel());
 $("btnTheme").addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = next;

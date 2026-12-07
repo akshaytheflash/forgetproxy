@@ -126,6 +126,16 @@ html[data-theme="light"] .btn.danger:not(:disabled) { color: #fff; }
   background: var(--btn-bg); color: var(--muted); border-color: var(--line);
 }
 
+/* ---------- model failure banner (never silently fall back to mock) ---------- */
+.model-banner {
+  max-width: 1240px; margin: 0 auto 4px; padding: 12px 16px;
+  display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  background: var(--bg-panel-2); border: 1px solid var(--bad); border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.model-banner[hidden] { display: none; }
+.model-banner p { margin: 0; max-width: 92ch; }
+
 /* ---------- guided demo bar ---------- */
 .demo-bar {
   max-width: 1240px; margin: 6px auto 0; padding: 12px 16px;
@@ -311,7 +321,7 @@ summary { cursor: pointer; font-weight: 600; }
   .panel { padding: 15px 14px; }
   .composer { flex-direction: column; }
   .gauge-row { grid-template-columns: 118px 1fr 56px; }
-  .demo-bar { margin: 6px 12px 0; }
+  .demo-bar, .model-banner { margin: 6px 12px 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
