@@ -112,10 +112,17 @@ export class ForgetProxyAgent {
     // resolve candidates and learn the secret values *before* shredding,
     // so the gate can tombstone-watch them in volatile memory only.
     const { itemIds, tags } = this.store.resolveForget(query);
+    // Only fact values that belong to the forgotten tags get tombstone-watched.
+    // (A tainted summary may also mention innocent facts — those are not the secret.)
+    const tagLabels = new Set(tags.map((t) => t.split(":").pop()));
     const secrets: string[] = [];
     for (const id of itemIds) {
       const pt = await this.store.plaintextOf(id);
-      if (pt) for (const f of extractFacts(pt)) secrets.push(f.value);
+      if (pt) {
+        for (const f of extractFacts(pt)) {
+          if (tagLabels.has(f.label.split(/\s+/).pop() ?? "")) secrets.push(f.value);
+        }
+      }
     }
     const result = await this.store.forget(query, { tombstoneSecrets: secrets });
     this.lastForget = result;
