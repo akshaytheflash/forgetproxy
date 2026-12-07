@@ -12,6 +12,10 @@ with `forgetproxy verify`, no trust in us required).
 
 ![ForgetProxy web demo: naive agent vs ForgetProxy agent, live context windows](docs/screenshots/hero.png)
 
+**Live demo:** https://akshaytheflash.github.io/forgetproxy/ — static, HTTPS,
+no backend. The model downloads (~1 GB) into your browser cache on first open;
+the composer stays locked until it is ready.
+
 ## Quick start (3 commands)
 
 ```bash
@@ -70,5 +74,14 @@ packages/harness   agent integrations: naive vs ForgetProxy, /remember /forget s
 apps/web           zero-backend browser demo (Vite)
 apps/cli           forgetproxy demo | attack | verify | run
 tests              canary + verifier/tamper suites
+deploy             static hosting: nginx vhost, Cloudflare tunnel unit, publish script
 docs               documentation
 ```
+
+## Deploying
+
+The demo is a static `apps/web/dist` — no server, no keys. It must be served
+over **HTTPS**, because WebGPU (`navigator.gpu`) only exists in a secure
+context. `deploy/README.md` covers GitHub Pages, nginx + certbot, and a
+Cloudflare-tunnel fallback when inbound 443 cannot be opened.
+
