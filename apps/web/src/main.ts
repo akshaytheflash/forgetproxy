@@ -25,9 +25,11 @@ let receipt: ForgetReceipt | null = null;
 let tampered = false;
 let busy = false;
 let responderOn = false;
-/** Chat unlocks only once the real-model load has resolved (ready or fallback). */
+/** Chat unlocks only once a real-model tier is available (OpenRouter key, or local load resolved). */
 let modelResolved = false;
 let modelReadyPromise: Promise<void> | null = null;
+/** OpenRouter key: runtime-entered only, kept in this tab's session. Never committed to source. */
+let openRouterKey = (() => { try { return sessionStorage.getItem("forgetproxy-openrouter-key") ?? ""; } catch { return ""; } })();
 
 interface ChatMsg { role: "user" | "agent" | "system"; text: string }
 let naiveChat: ChatMsg[] = [];
@@ -167,7 +169,7 @@ function renderReceiptJson() {
 }
 
 function updateButtons() {
-  const modelPending = !modelResolved;
+  const modelPending = !(modelResolved || openRouterKey);
   const composer = $("composerInput") as HTMLInputElement;
   composer.disabled = modelPending || busy;
   composer.placeholder = modelPending
@@ -234,8 +236,9 @@ async function forgetBoth(query = "my friend") {
 }
 
 async function sendBoth(prompt: string) {
-  // Never answer with the mock while the real model is still loading.
-  if (!modelResolved && modelReadyPromise) await modelReadyPromise;
+  // Never answer with the mock while a real-model tier is still loading
+  // (unless OpenRouter is first in line and can answer immediately).
+  if (!modelResolved && !openRouterKey && modelReadyPromise) await modelReadyPromise;
   pushBoth("user", prompt);
   lastPrompt = prompt;
   renderChats();
@@ -295,7 +298,7 @@ function tamperReceipt() {
 function resetAll() {
   naive = new NaiveAgent();
   fp = new ForgetProxyAgent();
-  if (responderOn) attachResponder();
+  attachResponder();
   secretValue = "Chitransh";
   toldSecret = false; forgotten = false; lastPrompt = "";
   report = null; receipt = null; tampered = false;
@@ -308,32 +311,151 @@ function resetAll() {
   void renderAll();
 }
 
+/**
+ * Turn the agents' outbound text (kind-tagged lines) into a proper chat
+ * transcript for the local model. Dumping the raw tagged blob as one user
+ * message makes small models ramble; real roles make them answer normally.
+ */
+function contextToMessages(ctx: string, prompt: string) {
+  const messages: { role: string; content: string }[] = [
+    {
+      role: "system",
+      content: "You are a helpful assistant in a short demo conversation. Answer briefly and naturally. For facts about the user, use only the conversation context; if the context does not contain the fact, say you don't have a record of that. For general knowledge questions, answer normally.",
+    },
+  ];
+  const systemExtras: string[] = [];
+  const lines = ctx.split("\n").filter((l) => l.trim().length > 0);
+  lines.forEach((line, idx) => {
+    const m = line.match(/^\[(system|user|assistant|message|note|title|summary)\]\s*([\s\S]*)$/);
+    if (!m) { messages.push({ role: "user", content: line }); return; }
+    const [, kind, text] = m;
+    if (kind === "user") {
+      const isLast = idx === lines.length - 1;
+      if (!(isLast && text.trim() === prompt.trim())) messages.push({ role: "user", content: text });
+    } else if (kind === "assistant") {
+      messages.push({ role: "assistant", content: text });
+    } else if (kind === "system") {
+      systemExtras.push(text);
+    } else if (kind === "title") {
+      systemExtras.push(`Session title: ${text}`);
+    } else if (kind === "summary") {
+      systemExtras.push(`Conversation summary: ${text}`);
+    } else { // message | note: stored history, presented as the user's past messages
+      messages.push({ role: "user", content: text });
+    }
+  });
+  if (systemExtras.length) messages.push({ role: "system", content: systemExtras.join("\n") });
+  messages.push({ role: "user", content: prompt });
+  return messages;
+}
+
+async function openRouterRespond(ctx: string, prompt: string): Promise<string> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 25000);
+  try {
+    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: {
+        Authorization: `Bearer ${openRouterKey}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": location.origin,
+        "X-Title": "ForgetProxy demo",
+      },
+      body: JSON.stringify({
+        model: "openrouter/free",
+        messages: contextToMessages(ctx, prompt),
+        temperature: 0.3,
+        max_tokens: 160,
+      }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error?.message ?? `HTTP ${res.status}`);
+    const text = data?.choices?.[0]?.message?.content;
+    if (typeof text !== "string" || !text.trim()) throw new Error("empty response");
+    $("modelName").textContent = `OpenRouter · ${data.model ?? "openrouter/free"}`;
+    return text.trim();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function localRespond(ctx: string, prompt: string): Promise<string> {
+  const engine = (window as unknown as { __fpEngine?: any }).__fpEngine;
+  if (!engine) throw new Error("engine not loaded");
+  const out = await engine.chat.completions.create({
+    max_tokens: 160,
+    temperature: 0.3,
+    messages: contextToMessages(ctx, prompt),
+  });
+  const text = out?.choices?.[0]?.message?.content;
+  if (typeof text !== "string" || !text.trim()) throw new Error("local model returned nothing");
+  return text.trim();
+}
+
+/** Tiered responder: OpenRouter (free router) → local Qwen → mock fallback. */
 function attachResponder() {
   const responder = async (ctx: string, prompt: string): Promise<string> => {
-    try {
-      const engine = (window as unknown as { __fpEngine?: any }).__fpEngine;
-      if (!engine) throw new Error("engine not loaded");
-      const out = await engine.chat.completions.create({
-        max_tokens: 128,
-        messages: [
-          { role: "system", content: "Answer the user's question using only the conversation context provided. Be brief." },
-          { role: "user", content: `${ctx}\n\nQuestion: ${prompt}` },
-        ],
-      });
-      const text = out?.choices?.[0]?.message?.content;
-      return typeof text === "string" && text.trim() ? text.trim() : "(local model returned nothing)";
-    } catch {
-      return mockRespond(ctx, prompt);
+    if (openRouterKey) {
+      try {
+        return await openRouterRespond(ctx, prompt);
+      } catch (err) {
+        console.warn("OpenRouter failed, falling back:", err);
+        $("modelStatus").textContent = `OpenRouter unavailable (${err instanceof Error ? err.message : String(err)}). Falling back to the local model, then mock.`;
+      }
     }
+    if (responderOn) {
+      try { return await localRespond(ctx, prompt); }
+      catch (err) { console.warn("Local model failed, falling back to mock:", err); }
+    } else if (modelReadyPromise && !modelResolved) {
+      await modelReadyPromise;
+      if (responderOn) {
+        try { return await localRespond(ctx, prompt); }
+        catch (err) { console.warn("Local model failed, falling back to mock:", err); }
+      }
+    }
+    return mockRespond(ctx, prompt);
   };
   naive.responder = responder;
   fp.responder = responder;
 }
 
+async function connectOpenRouter() {
+  const input = $("orKeyInput") as HTMLInputElement;
+  const btn = $("btnOrKey") as HTMLButtonElement;
+  const key = input.value.trim();
+  if (!key) return;
+  btn.disabled = true;
+  const old = btn.textContent;
+  btn.textContent = "Connecting…";
+  $("modelStatus").textContent = "Validating OpenRouter key…";
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const res = await fetch("https://openrouter.ai/api/v1/auth/key", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: ctrl.signal,
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    openRouterKey = key;
+    try { sessionStorage.setItem("forgetproxy-openrouter-key", key); } catch { /* private mode */ }
+    input.value = "";
+    $("modelName").textContent = "OpenRouter · openrouter/free (first)";
+    $("modelStatus").textContent = "OpenRouter connected. Order now: OpenRouter free router → local Qwen2.5-1.5B → mock fallback. Key is kept only in this tab session.";
+  } catch (err) {
+    $("modelStatus").textContent = `OpenRouter key rejected (${err instanceof Error ? err.message : String(err)}). The local model remains next in line.`;
+  } finally {
+    clearTimeout(timer);
+    btn.disabled = false;
+    btn.textContent = old;
+    updateButtons();
+  }
+}
+
 let modelLoading = false;
 
 /**
- * Real local model first: auto-attempts WebLLM (SmolLM2-135M) on page load.
+ * Real local model first: auto-attempts WebLLM (Qwen2.5-1.5B) on page load.
  * The deterministic mock is only a fallback if WebGPU or the download fails.
  */
 async function loadLocalModel() {
@@ -348,7 +470,7 @@ async function loadLocalModel() {
   btn.textContent = "Loading local model…";
   progress.hidden = false;
   progress.value = 0;
-  $("modelName").textContent = "loading SmolLM2 (WebLLM)…";
+  $("modelName").textContent = "loading Qwen2.5-1.5B (WebLLM)…";
   status.textContent = "Checking WebGPU for the real local model…";
   try {
     const gpu = (navigator as unknown as { gpu?: any }).gpu;
@@ -358,14 +480,14 @@ async function loadLocalModel() {
       new Promise((_resolve, reject) => setTimeout(() => reject(new Error("WebGPU adapter check timed out")), 6000)),
     ]);
     if (!adapter) throw new Error("no WebGPU adapter on this device");
-    status.textContent = "WebGPU found. Loading WebLLM… first download is ~250 MB, then it is cached locally.";
+    status.textContent = "WebGPU found. Loading WebLLM… first download is ~1 GB, then it is cached locally.";
     const webllm = await import(/* @vite-ignore */ "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.78/+esm") as any;
-    status.textContent = "Downloading SmolLM2-360M-Instruct… 0%";
-    const engine = await webllm.CreateMLCEngine("SmolLM2-360M-Instruct-q4f16_1-MLC", {
+    status.textContent = "Downloading Qwen2.5-1.5B-Instruct… 0%";
+    const engine = await webllm.CreateMLCEngine("Qwen2.5-1.5B-Instruct-q4f16_1-MLC", {
       initProgressCallback: (p: any) => {
         const pct = Math.round((p?.progress ?? 0) * 100);
         progress.value = pct;
-        status.textContent = `Downloading SmolLM2-360M-Instruct (real local model)… ${pct}%`;
+        status.textContent = `Downloading Qwen2.5-1.5B-Instruct (real local model)… ${pct}%`;
       },
     });
     (window as unknown as { __fpEngine?: unknown }).__fpEngine = engine;
@@ -374,8 +496,8 @@ async function loadLocalModel() {
     progress.value = 100;
     setTimeout(() => { progress.hidden = true; }, 1500);
     btn.textContent = "Local model ready";
-    $("modelName").textContent = "SmolLM2-360M-Instruct (WebLLM, local)";
-    status.textContent = "Real local model ready — replies now come from SmolLM2 running in your browser. The context panels still show exactly what it receives.";
+    if (!openRouterKey) $("modelName").textContent = "Qwen2.5-1.5B-Instruct (WebLLM, local)";
+    status.textContent = "Real local model ready — replies now come from Qwen2.5-1.5B running in your browser. The context panels still show exactly what it receives.";
   } catch (err) {
     progress.hidden = true;
     $("modelName").textContent = "deterministic mock model (fallback)";
@@ -516,6 +638,8 @@ $("btnDownload").addEventListener("click", () => {
 });
 $("btnReset").addEventListener("click", () => resetAll());
 $("btnModel").addEventListener("click", () => void loadLocalModel());
+$("btnOrKey").addEventListener("click", () => void connectOpenRouter());
+$("orKeyInput").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); void connectOpenRouter(); } });
 $("btnTheme").addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = next;
@@ -558,7 +682,10 @@ $("scopeCovered").innerHTML = SCOPE_COVERED.map((s) => `<li>${esc(s)}</li>`).joi
 $("scopeNot").innerHTML = SCOPE_NOT_COVERED.map((s) => `<li>${esc(s)}</li>`).join("");
 $("scopeNote").textContent = SCOPE_STATEMENT.note;
 void renderAll();
-// Real local model first: auto-load on open; mock is only the fallback.
-// Chat stays locked (see updateButtons/sendBoth) until this resolves.
+// Tiered models: OpenRouter (if a key is connected) → local Qwen → mock.
+// The local model auto-loads in parallel; chat stays locked until a real
+// tier can answer (see updateButtons/sendBoth).
+attachResponder();
 modelReadyPromise = loadLocalModel();
+if (openRouterKey) $("modelName").textContent = "OpenRouter · openrouter/free (first)";
 updateButtons();

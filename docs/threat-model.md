@@ -55,7 +55,7 @@ attacker is not arguing with our UI, they are arguing with recomputation.
   receipt does not enable dictionary attacks; but anyone who *knows* the
   secret and the tag can of course recognize their own secret in old contexts
   they captured before the forget. Crypto-shredding is forward-looking.
-- **Model in the demo**: a real SmolLM2 model loads locally via WebLLM on
+- **Model in the demo**: a real Qwen2.5-1.5B model loads locally via WebLLM on
   page open (with progress); a deterministic mock model is the labelled
   fallback if WebGPU/download fails. Neither affects the proofs, which
   concern what bytes could reach any model.

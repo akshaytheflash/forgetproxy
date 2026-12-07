@@ -22,7 +22,7 @@ npm run web     # 3. browser demo → open http://localhost:5173
 
 Then, in the browser: tell both agents the secret, press **Forget my friend**,
 run the red team, generate the receipt, verify it — and tamper with one byte
-to watch verification fail. No backend, no API keys; a real SmolLM2 model
+to watch verification fail. No backend, no API keys; a real Qwen2.5-1.5B model
 loads locally via WebLLM on page open (progress shown), with a deterministic
 mock model only as fallback if WebGPU or the download is unavailable.
 

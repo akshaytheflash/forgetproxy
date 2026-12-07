@@ -17,7 +17,7 @@ here (SPEC rule: "make a reasonable decision, note it in PLAN.md, and keep movin
    (labelled as such in the UI; its replies are a pure function of the exact
    context bytes it is sent, which is precisely what the demo is proving).
    A "Load local model (WebLLM)" button lazily imports WebLLM from CDN and
-   loads SmolLM2-135M-Instruct; any failure (no WebGPU, download blocked)
+   loads Qwen2.5-1.5B-Instruct (upgraded from SmolLM2-360M after the 360M rambled on small talk; WebLLM 0.2.78 has no built-in 135M ID); any failure (no WebGPU, download blocked)
    leaves the mock running with a visible notice. The demo must never depend
    on the download. Short, easy sentences only.
 3. **Harness vs. full fork.** Forking all of opencode and patching its core is

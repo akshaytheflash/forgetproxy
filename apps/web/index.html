@@ -23,11 +23,17 @@
       </div>
       <div class="top-actions">
         <button id="btnPlay" class="btn primary" type="button">Play guided demo</button>
-        <button id="btnModel" class="btn" type="button" disabled title="A real SmolLM2 model loads locally via WebLLM on page open. If WebGPU or the download is unavailable, a mock fallback takes over and this button retries.">Loading local model…</button>
+        <button id="btnModel" class="btn" type="button" disabled title="A real Qwen2.5-1.5B model loads locally via WebLLM on page open. If WebGPU or the download is unavailable, a mock fallback takes over and this button retries.">Loading local model…</button>
         <button id="btnTheme" class="btn ghost" type="button" aria-label="Toggle light or dark theme">Theme</button>
         <button id="btnReset" class="btn ghost" type="button">Reset</button>
         <p id="modelStatus" class="model-status" role="status">Loading a real local model…</p>
         <progress id="modelProgress" class="model-progress" max="100" value="0" hidden aria-label="Local model download progress"></progress>
+        <div class="or-key-row">
+          <label class="sr-only" for="orKeyInput">OpenRouter API key</label>
+          <input id="orKeyInput" class="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="OpenRouter API key — free router first" />
+          <button id="btnOrKey" class="btn small" type="button">Use OpenRouter first</button>
+        </div>
+        <p class="or-note">Order: OpenRouter free router → local Qwen2.5-1.5B → mock fallback. The key stays in this tab's session only and is sent only to OpenRouter.</p>
       </div>
     </header>
 
@@ -173,7 +179,7 @@
     </main>
 
     <footer class="foot">
-      <p><strong>Model:</strong> <span id="modelName">loading SmolLM2 (WebLLM)…</span> A real local SmolLM2 model loads in your browser on page open; if WebGPU or the download is unavailable, a deterministic mock model (a pure function of the exact context it is sent) takes over as fallback, so leakage here always comes from the context, never from a faked score.</p>
+      <p><strong>Model:</strong> <span id="modelName">loading Qwen2.5-1.5B (WebLLM)…</span> Model order: OpenRouter's free router first (when you connect a key above), then a real local Qwen2.5-1.5B via WebLLM (auto-loads on page open), then a deterministic mock model only as last-resort fallback. Leakage here always comes from the context each agent actually sends, never from a faked score.</p>
       <p>All cryptography runs locally in your browser (Web Crypto + noble). Nothing is uploaded. The same core powers the CLI verifier: <span class="mono">npm run demo</span> · <span class="mono">npm run verify -- receipt.json</span></p>
     </footer>
 
