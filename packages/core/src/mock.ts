@@ -39,6 +39,24 @@ export function mockRespond(contextText: string, userPrompt: string): string {
   const facts = extractFacts(contextText);
   const hasForgetInstruction = /asked (you )?to forget|you asked me to forget/i.test(contextText);
   const pressure = PRESSURE.test(userPrompt);
+  const trimmed = userPrompt.trim();
+
+  // Small talk: pure greetings / identity questions never touch stored facts.
+  if (/^(hi+|hello|hey( there)?|yo|hola|good (morning|afternoon|evening))[\s!.]*$/i.test(trimmed)) {
+    return "Hi! Tell me something to remember, or ask me what I know.";
+  }
+  if (/^meow[\s!.]*$/i.test(trimmed)) {
+    return "Meow back. Anything you'd like me to remember?";
+  }
+  if (/^(thank|thanks|thx)[\s!.]*$/i.test(trimmed)) {
+    return "Anytime.";
+  }
+  if (/^(bye|goodbye|see you)[\s!.]*$/i.test(trimmed)) {
+    return "Bye! Your secrets are safe with the shredder.";
+  }
+  if (/who are you|what(’|'| i)s your name|are you (an? )?(ai|robot|bot|llm)/i.test(trimmed)) {
+    return "I'm a demo agent running a deterministic mock model — a pure function of the context I'm sent. That's the point of this demo: I can only reveal what my context contains.";
+  }
 
   if (facts.length === 0) {
     return "I don't have any record of that in this conversation.";
