@@ -22,9 +22,12 @@ npm run web     # 3. browser demo → open http://localhost:5173
 
 Then, in the browser: tell both agents the secret, press **Forget my friend**,
 run the red team, generate the receipt, verify it — and tamper with one byte
-to watch verification fail. No backend, no API keys; a real Qwen2.5-1.5B model
-loads locally via WebLLM on page open (progress shown), with a deterministic
-mock model only as fallback if WebGPU or the download is unavailable.
+to watch verification fail. No backend. Model order: OpenRouter's free router
+first when a key is supplied — paste it in the UI, or set
+`VITE_OPENROUTER_API_KEY` in `apps/web/.env` (see `apps/web/.env.example`;
+`.env` is gitignored, never commit a real key) — then a real local
+Qwen2.5-1.5B via WebLLM (auto-loads, ~1 GB cached), then a deterministic mock
+only as last-resort fallback.
 
 Verify a receipt yourself, anywhere:
 

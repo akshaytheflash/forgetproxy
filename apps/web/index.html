@@ -33,7 +33,7 @@
           <input id="orKeyInput" class="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="OpenRouter API key — free router first" />
           <button id="btnOrKey" class="btn small" type="button">Use OpenRouter first</button>
         </div>
-        <p class="or-note">Order: OpenRouter free router → local Qwen2.5-1.5B → mock fallback. The key stays in this tab's session only and is sent only to OpenRouter.</p>
+        <p class="or-note">Order: OpenRouter free router → local Qwen2.5-1.5B → mock fallback. Or set <span class="mono">VITE_OPENROUTER_API_KEY</span> in <span class="mono">apps/web/.env</span> (gitignored; see <span class="mono">.env.example</span>) and skip pasting. A pasted key stays in this tab's session only.</p>
       </div>
     </header>
 

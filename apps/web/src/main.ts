@@ -28,8 +28,18 @@ let responderOn = false;
 /** Chat unlocks only once a real-model tier is available (OpenRouter key, or local load resolved). */
 let modelResolved = false;
 let modelReadyPromise: Promise<void> | null = null;
-/** OpenRouter key: runtime-entered only, kept in this tab's session. Never committed to source. */
-let openRouterKey = (() => { try { return sessionStorage.getItem("forgetproxy-openrouter-key") ?? ""; } catch { return ""; } })();
+/**
+ * OpenRouter key precedence: key pasted in the UI this session, else
+ * VITE_OPENROUTER_API_KEY from apps/web/.env (gitignored, local dev only).
+ * Never hardcode a key in source.
+ */
+let openRouterKey = (() => {
+  try {
+    const fromSession = sessionStorage.getItem("forgetproxy-openrouter-key");
+    if (fromSession) return fromSession;
+  } catch { /* private mode */ }
+  return (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_OPENROUTER_API_KEY ?? "";
+})();
 
 interface ChatMsg { role: "user" | "agent" | "system"; text: string }
 let naiveChat: ChatMsg[] = [];
