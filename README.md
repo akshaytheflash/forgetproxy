@@ -22,9 +22,9 @@ npm run web     # 3. browser demo → open http://localhost:5173
 
 Then, in the browser: tell both agents the secret, press **Forget my friend**,
 run the red team, generate the receipt, verify it — and tamper with one byte
-to watch verification fail. No backend, no API keys; a deterministic mock
-model runs by default and an optional local model (WebLLM/SmolLM2) can be
-loaded from the page, falling back gracefully.
+to watch verification fail. No backend, no API keys; a real SmolLM2 model
+loads locally via WebLLM on page open (progress shown), with a deterministic
+mock model only as fallback if WebGPU or the download is unavailable.
 
 Verify a receipt yourself, anywhere:
 

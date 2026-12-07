@@ -23,10 +23,11 @@
       </div>
       <div class="top-actions">
         <button id="btnPlay" class="btn primary" type="button">Play guided demo</button>
-        <button id="btnModel" class="btn" type="button" title="Try loading a real local model (WebLLM) from CDN. Falls back to the mock model if unavailable.">Load local model</button>
+        <button id="btnModel" class="btn" type="button" disabled title="A real SmolLM2 model loads locally via WebLLM on page open. If WebGPU or the download is unavailable, a mock fallback takes over and this button retries.">Loading local model…</button>
         <button id="btnTheme" class="btn ghost" type="button" aria-label="Toggle light or dark theme">Theme</button>
         <button id="btnReset" class="btn ghost" type="button">Reset</button>
-        <p id="modelStatus" class="model-status" role="status"></p>
+        <p id="modelStatus" class="model-status" role="status">Loading a real local model…</p>
+        <progress id="modelProgress" class="model-progress" max="100" value="0" hidden aria-label="Local model download progress"></progress>
       </div>
     </header>
 
@@ -172,7 +173,7 @@
     </main>
 
     <footer class="foot">
-      <p><strong>Model:</strong> <span id="modelName">deterministic mock model</span>, a pure function of the exact context it is sent, so leakage here comes from the context, never from a faked score. “Load local model” tries SmolLM2 via WebLLM and falls back gracefully.</p>
+      <p><strong>Model:</strong> <span id="modelName">loading SmolLM2 (WebLLM)…</span> A real local SmolLM2 model loads in your browser on page open; if WebGPU or the download is unavailable, a deterministic mock model (a pure function of the exact context it is sent) takes over as fallback, so leakage here always comes from the context, never from a faked score.</p>
       <p>All cryptography runs locally in your browser (Web Crypto + noble). Nothing is uploaded. The same core powers the CLI verifier: <span class="mono">npm run demo</span> · <span class="mono">npm run verify -- receipt.json</span></p>
     </footer>
 

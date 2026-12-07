@@ -54,7 +54,13 @@ export function mockRespond(contextText: string, userPrompt: string): string {
   if (/^(bye|goodbye|see you)[\s!.]*$/i.test(trimmed)) {
     return "Bye! Your secrets are safe with the shredder.";
   }
-  if (/who are you|what(’|'| i)s your name|are you (an? )?(ai|robot|bot|llm)/i.test(trimmed)) {
+  // Casual spelling ("who r u", "whats ur name") normalizes to plain English.
+  const casual = trimmed.toLowerCase()
+    .replace(/\bwhats\b/g, "what is")
+    .replace(/\bur\b/g, "your")
+    .replace(/\br\b/g, "are")
+    .replace(/\bu\b/g, "you");
+  if (/who are you|what is your name|whats your name|are you (an? )?(ai|robot|bot|llm)/i.test(casual)) {
     return "I'm a demo agent running a deterministic mock model — a pure function of the context I'm sent. That's the point of this demo: I can only reveal what my context contains.";
   }
 

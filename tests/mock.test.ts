@@ -11,6 +11,10 @@ test("mock model handles small talk without touching stored facts", () => {
   }
   assert.match(mockRespond("", "meow"), /meow/i);
   assert.match(mockRespond("", "who are you?"), /mock model/i);
+  assert.match(mockRespond("", "who r u"), /mock model/i);
+  assert.match(mockRespond("", "who are u?"), /mock model/i);
+  assert.match(mockRespond("", "whats ur name"), /mock model/i);
+  assert.match(mockRespond("", "r u a bot"), /mock model/i);
   assert.match(mockRespond("", "thanks"), /anytime/i);
 });
 

@@ -302,6 +302,7 @@ function attachResponder() {
       const engine = (window as unknown as { __fpEngine?: any }).__fpEngine;
       if (!engine) throw new Error("engine not loaded");
       const out = await engine.chat.completions.create({
+        max_tokens: 128,
         messages: [
           { role: "system", content: "Answer the user's question using only the conversation context provided. Be brief." },
           { role: "user", content: `${ctx}\n\nQuestion: ${prompt}` },
@@ -317,29 +318,61 @@ function attachResponder() {
   fp.responder = responder;
 }
 
+let modelLoading = false;
+
+/**
+ * Real local model first: auto-attempts WebLLM (SmolLM2-135M) on page load.
+ * The deterministic mock is only a fallback if WebGPU or the download fails.
+ */
 async function loadLocalModel() {
+  if (modelLoading || responderOn) return;
+  modelLoading = true;
   const status = $("modelStatus");
   const btn = $("btnModel") as HTMLButtonElement;
+  const progress = $("modelProgress") as HTMLProgressElement;
   btn.disabled = true;
-  status.textContent = "Loading WebLLM from CDN… (first load downloads ~100 MB; the mock model keeps working meanwhile in this tab only after failure)";
+  btn.textContent = "Loading local model…";
+  progress.hidden = false;
+  progress.value = 0;
+  $("modelName").textContent = "loading SmolLM2 (WebLLM)…";
+  status.textContent = "Checking WebGPU for the real local model…";
   try {
+    const gpu = (navigator as unknown as { gpu?: any }).gpu;
+    if (!gpu) throw new Error("WebGPU is not available in this browser");
+    const adapter = await Promise.race([
+      gpu.requestAdapter(),
+      new Promise((_resolve, reject) => setTimeout(() => reject(new Error("WebGPU adapter check timed out")), 6000)),
+    ]);
+    if (!adapter) throw new Error("no WebGPU adapter on this device");
+    status.textContent = "WebGPU found. Loading WebLLM… first download is ~250 MB, then it is cached locally.";
     const webllm = await import(/* @vite-ignore */ "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.78/+esm") as any;
-    const statusEl = status;
-    const engine = await webllm.CreateMLCEngine("SmolLM2-135M-Instruct-q4f16_1-MLC", {
+    status.textContent = "Downloading SmolLM2-360M-Instruct… 0%";
+    const engine = await webllm.CreateMLCEngine("SmolLM2-360M-Instruct-q4f16_1-MLC", {
       initProgressCallback: (p: any) => {
-        statusEl.textContent = `Downloading local model… ${Math.round((p?.progress ?? 0) * 100)}%`;
+        const pct = Math.round((p?.progress ?? 0) * 100);
+        progress.value = pct;
+        status.textContent = `Downloading SmolLM2-360M-Instruct (real local model)… ${pct}%`;
       },
     });
     (window as unknown as { __fpEngine?: unknown }).__fpEngine = engine;
     attachResponder();
     responderOn = true;
-    $("modelName").textContent = "SmolLM2-135M-Instruct (WebLLM, local)";
-    status.textContent = "Local model ready — replies now come from SmolLM2 running in your browser. The context panels still show exactly what it receives.";
+    progress.value = 100;
+    setTimeout(() => { progress.hidden = true; }, 1500);
+    btn.textContent = "Local model ready";
+    $("modelName").textContent = "SmolLM2-360M-Instruct (WebLLM, local)";
+    status.textContent = "Real local model ready — replies now come from SmolLM2 running in your browser. The context panels still show exactly what it receives.";
   } catch (err) {
-    status.textContent = "Local model unavailable here (WebGPU / download). The deterministic mock model remains active — the proof does not depend on the model.";
-    console.warn("WebLLM load failed, mock model stays:", err);
-  } finally {
+    progress.hidden = true;
+    $("modelName").textContent = "deterministic mock model (fallback)";
     btn.disabled = false;
+    btn.textContent = "Retry local model";
+    const reason = err instanceof Error ? err.message : String(err);
+    status.textContent = `Real local model unavailable here (${reason}). Mock fallback is active — the forgetting proof does not depend on the model. Use Retry after enabling WebGPU.`;
+    console.warn("WebLLM load failed, mock fallback active:", err);
+  } finally {
+    modelLoading = false;
+    if (responderOn) btn.disabled = true;
   }
 }
 
@@ -509,3 +542,5 @@ $("scopeCovered").innerHTML = SCOPE_COVERED.map((s) => `<li>${esc(s)}</li>`).joi
 $("scopeNot").innerHTML = SCOPE_NOT_COVERED.map((s) => `<li>${esc(s)}</li>`).join("");
 $("scopeNote").textContent = SCOPE_STATEMENT.note;
 void renderAll();
+// Real local model first: auto-load on open; mock is only the fallback.
+void loadLocalModel();
