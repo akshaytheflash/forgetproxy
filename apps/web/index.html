@@ -71,9 +71,9 @@
 
       <form id="composer" class="composer">
         <label class="sr-only" for="composerInput">Message to both agents</label>
-        <input id="composerInput" type="text" autocomplete="off"
-               placeholder='e.g. remember my city is Osaka · /forget my friend · who is my friend?' />
-        <button class="btn primary" type="submit">Send to both</button>
+        <input id="composerInput" type="text" autocomplete="off" disabled
+               placeholder='Loading the real local model first — chat unlocks when it is ready…' />
+        <button id="btnSend" class="btn primary" type="submit" disabled>Send to both</button>
       </form>
 
       <section class="panel" aria-labelledby="ctxTitle">

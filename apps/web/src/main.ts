@@ -25,6 +25,9 @@ let receipt: ForgetReceipt | null = null;
 let tampered = false;
 let busy = false;
 let responderOn = false;
+/** Chat unlocks only once the real-model load has resolved (ready or fallback). */
+let modelResolved = false;
+let modelReadyPromise: Promise<void> | null = null;
 
 interface ChatMsg { role: "user" | "agent" | "system"; text: string }
 let naiveChat: ChatMsg[] = [];
@@ -164,9 +167,16 @@ function renderReceiptJson() {
 }
 
 function updateButtons() {
+  const modelPending = !modelResolved;
+  const composer = $("composerInput") as HTMLInputElement;
+  composer.disabled = modelPending || busy;
+  composer.placeholder = modelPending
+    ? "Loading the real local model first — chat unlocks when it is ready…"
+    : "e.g. remember my city is Osaka · /forget my friend · who is my friend?";
+  ($("btnSend") as HTMLButtonElement).disabled = modelPending || busy;
   ($("btnForget") as HTMLButtonElement).disabled = !toldSecret || forgotten || busy;
-  ($("btnWorld") as HTMLButtonElement).disabled = !toldSecret || busy;
-  ($("btnRunAttacks") as HTMLButtonElement).disabled = !toldSecret || busy;
+  ($("btnWorld") as HTMLButtonElement).disabled = !toldSecret || busy || modelPending;
+  ($("btnRunAttacks") as HTMLButtonElement).disabled = !toldSecret || busy || modelPending;
   ($("btnReceipt") as HTMLButtonElement).disabled = !forgotten || busy;
   ($("btnVerify") as HTMLButtonElement).disabled = !receipt || busy;
   ($("btnTamper") as HTMLButtonElement).disabled = !receipt || tampered || busy;
@@ -224,6 +234,8 @@ async function forgetBoth(query = "my friend") {
 }
 
 async function sendBoth(prompt: string) {
+  // Never answer with the mock while the real model is still loading.
+  if (!modelResolved && modelReadyPromise) await modelReadyPromise;
   pushBoth("user", prompt);
   lastPrompt = prompt;
   renderChats();
@@ -327,6 +339,8 @@ let modelLoading = false;
 async function loadLocalModel() {
   if (modelLoading || responderOn) return;
   modelLoading = true;
+  modelResolved = false; // (re)lock chat until the real model resolves
+  updateButtons();
   const status = $("modelStatus");
   const btn = $("btnModel") as HTMLButtonElement;
   const progress = $("modelProgress") as HTMLProgressElement;
@@ -372,7 +386,9 @@ async function loadLocalModel() {
     console.warn("WebLLM load failed, mock fallback active:", err);
   } finally {
     modelLoading = false;
+    modelResolved = true;
     if (responderOn) btn.disabled = true;
+    updateButtons();
   }
 }
 
@@ -543,4 +559,6 @@ $("scopeNot").innerHTML = SCOPE_NOT_COVERED.map((s) => `<li>${esc(s)}</li>`).joi
 $("scopeNote").textContent = SCOPE_STATEMENT.note;
 void renderAll();
 // Real local model first: auto-load on open; mock is only the fallback.
-void loadLocalModel();
+// Chat stays locked (see updateButtons/sendBoth) until this resolves.
+modelReadyPromise = loadLocalModel();
+updateButtons();
