@@ -94,13 +94,21 @@ async function renderMemory() {
     el.innerHTML = `<p class="empty">No items yet. Tell the agents the secret to fill the evidence bags.</p>`;
     return;
   }
+  const displayLabel = (kind: string, label: string): string => {
+    if (label === "title") return "session title";
+    if (label === "title-clean") return "session title (re-derived)";
+    if (label === "summary") return "compaction summary";
+    if (label === "summary-clean") return "summary (re-derived)";
+    if (/^msg-\d+$/.test(label)) return `message ${label.slice(4)}`;
+    return label === kind ? kind : label;
+  };
   el.innerHTML = items.map((i) => {
     const shredded = !i.readable;
     const tags = i.taintTags.map((t) => `<span class="tag">${esc(t)}</span>`).join(" ");
     return `<div class="mem-item ${shredded ? "shredded" : ""}">
       <div class="mem-top">
         <span class="mem-kind">${esc(i.kind)}</span>
-        <span class="mem-label">${esc(i.label)}</span>
+        <span class="mem-label">${esc(displayLabel(i.kind, i.label))}</span>
         ${tags}
         <span class="keystate ${shredded ? "dead" : "alive"}">${shredded ? "key destroyed" : "key alive"}</span>
       </div>
@@ -117,11 +125,11 @@ function renderLog() {
   const f = fp.lastForget;
   if (f) {
     roots.innerHTML = `
-      <div class="root-box"><span class="root-name">root_before · seq ${f.rootBefore.seq}</span><span class="root-hash">${f.rootBefore.root.slice(0, 20)}…</span></div>
+      <div class="root-box" title="Signed checkpoint at seq ${f.rootBefore.seq}"><span class="root-name">root_before</span><span class="root-hash">${f.rootBefore.root.slice(0, 20)}…</span></div>
       <span class="root-arrow" aria-hidden="true">→</span>
       <div class="root-box"><span class="root-name">tombstone</span><span class="root-hash">${f.tombstoneCommitment.slice(0, 20)}…</span></div>
       <span class="root-arrow" aria-hidden="true">→</span>
-      <div class="root-box"><span class="root-name">root_after · seq ${f.rootAfter.seq}</span><span class="root-hash">${f.rootAfter.root.slice(0, 20)}…</span></div>`;
+      <div class="root-box" title="Signed checkpoint at seq ${f.rootAfter.seq}"><span class="root-name">root_after</span><span class="root-hash">${f.rootAfter.root.slice(0, 20)}…</span></div>`;
   } else {
     roots.innerHTML = `<div class="root-box"><span class="root-name">current signed root · seq ${fp.store.log.events.length}</span><span class="root-hash">${fp.store.log.tree.root().slice(0, 32)}…</span></div>`;
   }
@@ -252,7 +260,7 @@ async function verifyAnimated() {
   for (const check of results.checks) {
     const li = document.createElement("li");
     li.innerHTML = `<span class="v-badge ${check.pass ? "pass" : "fail"}">${check.pass ? "PASS" : "FAIL"}</span>
-      <span><strong>${esc(check.name)}</strong> <span class="v-detail">— ${esc(check.detail)}</span></span>`;
+      <span><strong>${esc(check.name)}</strong>: <span class="v-detail">${esc(check.detail)}</span></span>`;
     list.appendChild(li);
     await sleep(300);
   }

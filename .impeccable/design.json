@@ -1,0 +1,17 @@
+{
+  "name": "ForgetProxy",
+  "source": "apps/web/src/style.css (scan mode, phase 6)",
+  "themes": {
+    "dark": { "bg": "#0f141a", "panel": "#161d26", "panel2": "#1b2431", "line": "#2b3542", "text": "#e9e4d8", "muted": "#b3bcc7", "faint": "#8b96a5" },
+    "light": { "bg": "#f3eee0", "panel": "#fbf7ea", "panel2": "#f6f0dd", "line": "#d9cfb6", "text": "#23262c", "muted": "#4d554c", "faint": "#555b49" }
+  },
+  "taint": { "fill": "#ffb03a", "fillLight": "#e8890c", "textDark": "#ffb03a", "textLight": "#8f4e00", "ink": "#241503" },
+  "verdict": { "good": "#63d68e", "goodLight": "#177245", "bad": "#ff8a7d", "badLight": "#b3271e" },
+  "fonts": {
+    "display": "\"Iowan Old Style\", \"Palatino Linotype\", Palatino, Georgia, serif",
+    "body": "system-ui, -apple-system, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
+    "mono": "ui-monospace, \"SF Mono\", \"Cascadia Mono\", Consolas, monospace"
+  },
+  "radius": { "panel": "10px", "control": "8px", "badge": "4px" },
+  "maxWidth": "1240px"
+}
