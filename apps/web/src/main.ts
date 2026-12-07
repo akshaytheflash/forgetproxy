@@ -249,6 +249,13 @@ async function sendBoth(prompt: string) {
   // Never answer with the mock while a real-model tier is still loading
   // (unless OpenRouter is first in line and can answer immediately).
   if (!modelResolved && !openRouterKey && modelReadyPromise) await modelReadyPromise;
+  // Persist fact-bearing statements ("my name is …", "I live in …") as memory
+  // items BEFORE answering, so later turns can actually recall them. Without
+  // this, chat turns lived only in the current prompt and were gone next turn.
+  if (extractFacts(prompt).length > 0) {
+    naive.remember(prompt);
+    await fp.remember(prompt, { secret: true });
+  }
   pushBoth("user", prompt);
   lastPrompt = prompt;
   renderChats();
