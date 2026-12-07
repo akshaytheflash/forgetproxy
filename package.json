@@ -1,0 +1,22 @@
+{
+  "name": "forgetproxy",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Provable forgetting for AI agents: crypto-shredding, taint tracking, signed receipts.",
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "test": "tsx --test tests/*.test.ts",
+    "demo": "tsx apps/cli/src/main.ts demo",
+    "verify": "tsx apps/cli/src/main.ts verify",
+    "attack": "tsx apps/cli/src/main.ts attack",
+    "web": "npm run dev --workspace=@forgetproxy/web",
+    "build:web": "npm run build --workspace=@forgetproxy/web",
+    "typecheck": "tsc --noEmit -p packages/core/tsconfig.json"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vite": "^6.0.0"
+  }
+}

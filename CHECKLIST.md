@@ -1,7 +1,7 @@
 # CHECKLIST.md
 
 - [x] Phase 1 — Explore opencode, ARCHITECTURE-NOTES.md, PLAN.md, PRODUCT.md
-- [ ] Phase 2 — core: crypto, encrypted items, taint, sparse Merkle, signed log, receipt, verifier, tests
+- [x] Phase 2 — core: crypto, encrypted items, taint, sparse Merkle, signed log, receipt, verifier, tests (8/8 passing)
 - [ ] Phase 3 — harness: store, gate, commands, naive toggle
 - [ ] Phase 4 — red-team attacker + canary suite
 - [ ] Phase 5 — web demo wired to core
