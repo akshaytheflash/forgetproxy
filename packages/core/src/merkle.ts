@@ -5,64 +5,126 @@ import { sha256Hex, utf8 } from "./util.js";
 /**
  * Sparse Merkle tree over item slots.
  *
- * Slot index = first DEPTH bits of SHA-256(itemID). Item IDs are random
- * 128-bit values, so a slot index reveals nothing about any secret.
+ * Slot index = first DEPTH bits (48) of SHA-256(itemIDhash). Item IDs are
+ * random 128-bit values, so a slot index reveals nothing about any secret.
+ * 48 bits keeps indices within JS safe integers while making accidental
+ * slot collisions negligible (~1 in 2^24 items by birthday bound); if a
+ * collision ever does occur, insert() throws instead of silently
+ * overwriting another item's leaf (fail-closed).
+ *
  * Empty slots use a precomputed zero-hash chain, which is what makes
- * non-inclusion proofs possible: after an item is removed, the proof for
- * its slot recomputes the root from the *empty* leaf.
+ * non-inclusion proofs possible. Internal nodes are domain-separated from
+ * leaves. Node hashes are cached and invalidated along the inserted/removed
+ * leaf's path, and range queries binary-search a sorted index, so root()
+ * and proof() stay fast as the tree grows.
  */
-export const DEPTH = 20;
+export const DEPTH = 48;
 const LEAF_DOMAIN = utf8("forgetproxy:leaf:v1:");
+const NODE_DOMAIN = utf8("forgetproxy:node:v1:");
+
+function nodeHashHex(leftHex: string, rightHex: string): string {
+  return bytesToHex(sha256(concatBytes(NODE_DOMAIN, hexToBytes(leftHex), hexToBytes(rightHex))));
+}
 
 export class SparseMerkleTree {
   /** slot index -> itemID hash (hex) currently present */
   leaves = new Map<number, string>();
-  private zero: string[];
+  #sorted: number[] = [];
+  #cache = new Map<string, string>();
+  #zero: string[];
 
   constructor(leaves?: Map<number, string>) {
     if (leaves) this.leaves = new Map(leaves);
-    this.zero = [sha256Hex("forgetproxy:empty:v1")];
+    this.#zero = [sha256Hex("forgetproxy:empty:v1")];
     for (let i = 1; i <= DEPTH; i++) {
-      this.zero.push(sha256Hex(concatBytes(hexToBytes(this.zero[i - 1]), hexToBytes(this.zero[i - 1]))));
+      this.#zero.push(nodeHashHex(this.#zero[i - 1], this.#zero[i - 1]));
     }
+    this.#sorted = [...this.leaves.keys()].sort((a, b) => a - b);
   }
 
   static indexFor(itemIdHashHex: string): number {
-    // first 20 bits = first 5 hex chars... 5 hex chars = 20 bits exactly
-    return parseInt(itemIdHashHex.slice(0, 5), 16);
+    // first 48 bits = first 12 hex chars; exact in a JS number (< 2^53)
+    return parseInt(itemIdHashHex.slice(0, 12), 16);
   }
 
   leafHash(itemIdHashHex: string | null): string {
-    if (itemIdHashHex === null) return this.zero[0];
+    if (itemIdHashHex === null) return this.#zero[0];
     return bytesToHex(sha256(concatBytes(LEAF_DOMAIN, hexToBytes(itemIdHashHex))));
   }
 
-  private nodeHash(level: number, start: number): string {
-    // Does any present leaf fall in [start, start + 2^level)?
-    let any = false;
-    for (const idx of this.leaves.keys()) {
-      if (idx >= start && idx < start + (1 << level)) { any = true; break; }
+  /** Replace all leaves (vault restore). */
+  load(leaves: Map<number, string>): void {
+    this.leaves = new Map(leaves);
+    this.#sorted = [...this.leaves.keys()].sort((a, b) => a - b);
+    this.#cache.clear();
+  }
+
+  #lowerBound(target: number): number {
+    let lo = 0, hi = this.#sorted.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.#sorted[mid] < target) lo = mid + 1; else hi = mid;
     }
-    if (!any) return this.zero[level];
-    if (level === 0) return this.leafHash(this.leaves.get(start) ?? null);
-    const half = 1 << (level - 1);
-    const left = this.nodeHash(level - 1, start);
-    const right = this.nodeHash(level - 1, start + half);
-    return sha256Hex(concatBytes(hexToBytes(left), hexToBytes(right)));
+    return lo;
+  }
+
+  #anyInRange(start: number, level: number): boolean {
+    const end = start + 2 ** level;
+    const i = this.#lowerBound(start);
+    return i < this.#sorted.length && this.#sorted[i] < end;
+  }
+
+  #invalidate(index: number): void {
+    for (let level = 0; level <= DEPTH; level++) {
+      const size = 2 ** level;
+      const start = Math.floor(index / size) * size;
+      this.#cache.delete(`${level}:${start}`);
+    }
+  }
+
+  #nodeHash(level: number, start: number): string {
+    const key = `${level}:${start}`;
+    const cached = this.#cache.get(key);
+    if (cached !== undefined) return cached;
+    if (!this.#anyInRange(start, level)) return this.#zero[level];
+    let result: string;
+    if (level === 0) {
+      result = this.leafHash(this.leaves.get(start) ?? null);
+    } else {
+      const half = 2 ** (level - 1);
+      result = nodeHashHex(this.#nodeHash(level - 1, start), this.#nodeHash(level - 1, start + half));
+    }
+    this.#cache.set(key, result);
+    return result;
   }
 
   root(): string {
-    return this.nodeHash(DEPTH, 0);
+    return this.#nodeHash(DEPTH, 0);
   }
 
   insert(itemIdHashHex: string): number {
     const idx = SparseMerkleTree.indexFor(itemIdHashHex);
-    this.leaves.set(idx, itemIdHashHex);
+    const existing = this.leaves.get(idx);
+    if (existing !== undefined && existing !== itemIdHashHex) {
+      throw new Error(
+        `sparse Merkle slot collision at 0x${idx.toString(16)}: refusing to overwrite an existing leaf (fail-closed)`,
+      );
+    }
+    if (existing === undefined) {
+      this.leaves.set(idx, itemIdHashHex);
+      this.#sorted.splice(this.#lowerBound(idx), 0, idx);
+    }
+    this.#invalidate(idx);
     return idx;
   }
 
   remove(itemIdHashHex: string): void {
-    this.leaves.delete(SparseMerkleTree.indexFor(itemIdHashHex));
+    const idx = SparseMerkleTree.indexFor(itemIdHashHex);
+    if (this.leaves.get(idx) !== itemIdHashHex) return; // never delete someone else's leaf
+    this.leaves.delete(idx);
+    const pos = this.#lowerBound(idx);
+    if (this.#sorted[pos] === idx) this.#sorted.splice(pos, 1);
+    this.#invalidate(idx);
   }
 
   has(itemIdHashHex: string): boolean {
@@ -75,23 +137,21 @@ export class SparseMerkleTree {
   proof(index: number): string[] {
     const siblings: string[] = [];
     for (let level = 0; level < DEPTH; level++) {
-      const bit = (index >> level) & 1;
-      const parentStart = index & ~((1 << (level + 1)) - 1);
-      const siblingStart = parentStart + ((bit ^ 1) << level);
-      siblings.push(this.nodeHash(level, siblingStart));
+      const size = 2 ** level;
+      const bit = Math.floor(index / size) % 2;
+      const parentStart = Math.floor(index / (size * 2)) * (size * 2);
+      const siblingStart = parentStart + ((bit ^ 1) * size);
+      siblings.push(this.#nodeHash(level, siblingStart));
     }
     return siblings;
   }
 
   static recomputeRoot(index: number, leafHashHex: string, siblings: string[]): string {
     let cur = leafHashHex;
-    let idx = index;
     for (let level = 0; level < DEPTH; level++) {
       const sibling = siblings[level];
-      cur = idx % 2 === 0
-        ? sha256Hex(concatBytes(hexToBytes(cur), hexToBytes(sibling)))
-        : sha256Hex(concatBytes(hexToBytes(sibling), hexToBytes(cur)));
-      idx = Math.floor(idx / 2);
+      const bit = Math.floor(index / 2 ** level) % 2;
+      cur = bit === 0 ? nodeHashHex(cur, sibling) : nodeHashHex(sibling, cur);
     }
     return cur;
   }

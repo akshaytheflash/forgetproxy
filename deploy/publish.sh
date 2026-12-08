@@ -27,4 +27,6 @@ echo "==> reload nginx"
 "${SSH[@]}" "$VPS" "sudo -n nginx -t && sudo -n systemctl reload nginx"
 
 echo "==> live"
-curl -sS -o /dev/null -w 'HTTP %{http_code}\n' "https://${HOST:-$VPS}/"
+# VPS is user@host (ssh form) — strip the user for the HTTPS probe, or set HOST.
+HOST_ONLY="${HOST:-${VPS#*@}}"
+curl -sS -o /dev/null -w 'HTTP %{http_code}\n' "https://${HOST_ONLY}/"

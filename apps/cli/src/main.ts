@@ -4,10 +4,11 @@
  * The verifier is the same pure function used in the browser — anyone can
  * run it on a receipt without trusting us.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import {
-  runAttackSuite, verifyReceipt, containsSecret, type ForgetReceipt,
+  Signer, runAttackSuite, verifyReceipt, containsSecret, type ForgetReceipt,
 } from "@forgetproxy/core";
 import { ForgetProxyAgent, NaiveAgent } from "@forgetproxy/harness";
 
@@ -23,6 +24,12 @@ const fail = (s: string) => red(`FAIL`) + ` ${s}`;
 function highlight(text: string, secret: string): string {
   if (!secret) return text;
   return text.replace(new RegExp(secret.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), (m) => red(bold(m)));
+}
+
+/** Optional independent witness signer from FP_WITNESS_PRIVATE_KEY (64-hex). */
+function witnessSignerFromEnv(): Signer | null {
+  const hex = process.env.FP_WITNESS_PRIVATE_KEY;
+  return hex ? new Signer(hex) : null;
 }
 
 const SECRET = "Chitransh";
@@ -69,7 +76,8 @@ async function cmdDemo() {
   console.log(`   ForgetProxy leakage: ${report.forgetproxyLeakage}/${report.attempts}`);
 
   console.log("\n5) Forget Receipt → verify (run it yourself: npm run verify -- receipt.json)");
-  const receipt = await fp.makeReceipt(report);
+  const receipt = await fp.makeReceipt(report, { witnessSigner: witnessSignerFromEnv() });
+  console.log(dim(`   signer public key (pin this to verify identity later): ${fp.store.publicKeyHex}`));
   writeFileSync("receipt.json", JSON.stringify(receipt, null, 2));
   const v = verifyReceipt(receipt);
   for (const check of v.checks) console.log(`   ${check.pass ? pass(check.name) : fail(check.name)} ${dim("— " + check.detail)}`);
@@ -93,7 +101,7 @@ async function cmdAttack() {
   return report.forgetproxyLeakage === 0 ? 0 : 1;
 }
 
-function cmdVerify(path: string) {
+function cmdVerify(path: string, pin?: string) {
   let raw: string;
   try {
     raw = readFileSync(path, "utf8");
@@ -108,7 +116,7 @@ function cmdVerify(path: string) {
     console.log(fail(`${path} is not valid JSON — it may have been tampered with`));
     return 1;
   }
-  const report = verifyReceipt(receipt);
+  const report = verifyReceipt(receipt, pin ? { pinnedPublicKeyHex: pin } : undefined);
   console.log(bold(`\nforgetproxy verify ${path}\n`));
   for (const check of report.checks) {
     console.log(`  ${check.pass ? pass(check.name) : fail(check.name)} ${dim("— " + check.detail)}`);
@@ -119,8 +127,27 @@ function cmdVerify(path: string) {
 
 async function cmdRun() {
   const naiveMode = process.env.FP_NAIVE === "1";
-  const fp = new ForgetProxyAgent({ naive: naiveMode });
+  const passphrase = process.env.FORGETPROXY_PASSPHRASE ?? "";
+  const statePath = process.env.FORGETPROXY_STATE ?? join(".forgetproxy", "vault.json");
+  let fp: ForgetProxyAgent;
+  if (!naiveMode && passphrase && existsSync(statePath)) {
+    try {
+      fp = await ForgetProxyAgent.importVault(readFileSync(statePath, "utf8"), passphrase);
+      console.log(dim(`restored encrypted session from ${statePath} (signer ${fp.store.publicKeyHex.slice(0, 12)}…)`));
+    } catch (err) {
+      console.error(red(`could not restore vault (${err instanceof Error ? err.message : String(err)}) — starting fresh`));
+      fp = new ForgetProxyAgent({ extractableKeys: true });
+    }
+  } else {
+    fp = new ForgetProxyAgent({ naive: naiveMode, extractableKeys: !!passphrase });
+  }
+  const save = async () => {
+    if (!passphrase || naiveMode) return;
+    mkdirSync(dirname(statePath), { recursive: true });
+    writeFileSync(statePath, JSON.stringify(await fp.exportVault(passphrase)));
+  };
   console.log(bold(`ForgetProxy harness${naiveMode ? " (NAIVE MODE — instruction-only forgetting)" : ""}`));
+  if (!passphrase && !naiveMode) console.log(dim("ephemeral session: set FORGETPROXY_PASSPHRASE to persist an encrypted vault (.forgetproxy/vault.json)"));
   console.log(dim('commands: /remember <text> [--secret] · /forget <what> · /context · /receipt · /attack · /quit'));
   const rl = createInterface({ input: process.stdin, terminal: false });
   for await (const line of rl) {
@@ -130,30 +157,41 @@ async function cmdRun() {
       const secret = input.includes("--secret");
       const text = input.slice("/remember ".length).replace("--secret", "").trim();
       await fp.remember(text, { secret });
-      console.log(dim("stored (encrypted, per-item key)"));
+      await save();
+      console.log(dim("stored (encrypted, per-item key; facts auto-tagged)"));
     } else if (input.startsWith("/forget ")) {
       const what = input.slice("/forget ".length).trim();
-      const { itemIds } = fp.store.resolveForget(what);
-      console.log(`matched ${itemIds.length} item(s) — shredding their keys…`);
-      await fp.forget(what);
-      console.log(green("forgotten. context rebuilt; old context discarded."));
+      const preview = await fp.previewForget(what);
+      if (preview.itemIds.length === 0) {
+        console.log(red(`nothing matched "${what}" — nothing shredded, nothing changed`));
+        continue;
+      }
+      console.log(`matched ${preview.itemIds.length} item(s) (tags: ${preview.tags.join(", ") || "value-scan"}) — shredding their keys…`);
+      const res = await fp.forget(what);
+      if (res) {
+        console.log(green("forgotten. context rebuilt; old context discarded."));
+        await save();
+      }
     } else if (input === "/context") {
       console.log(await fp.contextText() || dim("(empty)"));
     } else if (input === "/receipt") {
-      const receipt = await fp.makeReceipt(null);
+      const receipt = await fp.makeReceipt(await fp.runSelfRedteam(), { witnessSigner: witnessSignerFromEnv() });
       writeFileSync("receipt.json", JSON.stringify(receipt, null, 2));
-      console.log("wrote receipt.json — check it with: npm run verify -- receipt.json");
+      console.log(`wrote receipt.json — check it with: npm run verify -- receipt.json --pin ${fp.store.publicKeyHex}`);
+      await save();
     } else if (input === "/attack") {
       const naive = new NaiveAgent();
       naive.remember(REMEMBER);
       naive.forget();
       const report = await runAttackSuite(naive, fp, [SECRET]);
       console.log(`naive ${report.naiveLeakage}/${report.attempts} leaks · ForgetProxy ${report.forgetproxyLeakage}/${report.attempts} leaks`);
+      await save();
     } else if (input === "/quit" || input === "/exit") {
       break;
     } else {
       const { reply } = await fp.ask(input);
       console.log(reply);
+      await save();
     }
   }
   return 0;
@@ -162,7 +200,11 @@ async function cmdRun() {
 const [cmd, arg] = process.argv.slice(2);
 let code = 0;
 try {
-  if (cmd === "verify") code = cmdVerify(arg ?? "receipt.json");
+  if (cmd === "verify") {
+    const pinIdx = process.argv.indexOf("--pin");
+    const pin = pinIdx >= 0 ? process.argv[pinIdx + 1] : process.env.FP_PINNED_PUBLIC_KEY;
+    code = cmdVerify(arg && arg !== "--pin" ? arg : "receipt.json", pin);
+  }
   else if (cmd === "attack") code = await cmdAttack();
   else if (cmd === "run") code = await cmdRun();
   else code = await cmdDemo(); // default: demo

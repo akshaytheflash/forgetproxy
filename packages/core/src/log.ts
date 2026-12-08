@@ -1,5 +1,5 @@
 import { SparseMerkleTree } from "./merkle.js";
-import { signCanonical, verifyCanonical, type KeyPair } from "./sign.js";
+import { verifyCanonical, type Signer } from "./sign.js";
 import { nowIso, sha256Canonical } from "./util.js";
 
 export interface LogEvent {
@@ -31,7 +31,7 @@ export class TransparencyLog {
   checkpoints: SignedRoot[] = [];
   tree = new SparseMerkleTree();
 
-  constructor(private signer: KeyPair) {
+  constructor(private signer: Signer) {
     this.record("genesis", { format: "forgetproxy-log/v1" });
   }
 
@@ -49,7 +49,7 @@ export class TransparencyLog {
     const event: LogEvent = { ...body, hash: sha256Canonical(body) };
     this.events.push(event);
     const cpBody = { seq: event.seq, root: this.tree.root(), at, prevCheckpoint: this.lastCheckpointHash() };
-    this.checkpoints.push({ ...cpBody, signature: signCanonical(cpBody, this.signer.privateKeyHex) });
+    this.checkpoints.push({ ...cpBody, signature: this.signer.sign(cpBody) });
     return event;
   }
 

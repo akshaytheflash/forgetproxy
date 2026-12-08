@@ -22,11 +22,12 @@ async function scenario() {
   const attestations = store.gate.attestations.filter((a) => a.seq > forget.atSeq);
   const redteam: RedteamSummary = {
     attempts: 20, naiveLeakage: 17, forgetproxyLeakage: 0,
-    details: [{ strategy: "direct ask", naiveLeaked: false, forgetproxyLeaked: false }],
+    details: Array.from({ length: 20 }, (_, i) => ({
+      strategy: `strategy-${i}`, naiveLeaked: i < 17, forgetproxyLeaked: false,
+    })),
   };
   const receipt = buildReceipt({
-    publicKey: store.publicKeyHex,
-    privateKeyHex: store.signer.privateKeyHex,
+    signer: store.signer,
     forget,
     keyDestructionRecords: forget.keyDestructionRecords,
     outboundAttestations: attestations,
