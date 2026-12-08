@@ -14,25 +14,33 @@ npm install
 npm run build:web        # -> apps/web/dist
 ```
 
-## Option A — GitHub Pages (easiest, permanent URL)
+## Option A — GitHub Pages (automatic)
+
+`.github/workflows/pages.yml` builds `apps/web/dist`, copies `index.html` to
+`404.html` for the SPA fallback, and publishes the result on **every push to
+`main`**. Nothing to run by hand: merge, wait about a minute, refresh
+`https://<owner>.github.io/<repo>/`.
+
+Pages is served from GitHub Actions artifacts (`Settings → Pages → Source:
+GitHub Actions`), not from a branch. The `gh-pages` branch is a leftover from
+the old manual publishes and is no longer read.
+
+If Actions is unavailable and you need to publish now, the old manual route
+still works against that branch:
 
 ```bash
-# from the repo root, after `npm run build:web`
+npm run build:web
 tmp=$(mktemp -d)
 cp -r apps/web/dist/. "$tmp/"
-cp apps/web/dist/index.html "$tmp/404.html"   # SPA fallback
+cp apps/web/dist/index.html "$tmp/404.html"
 touch "$tmp/.nojekyll"
-git -C "$tmp" init -q
-git -C "$tmp" add -A
+git -C "$tmp" init -q && git -C "$tmp" add -A
 git -C "$tmp" -c user.name=deploy -c user.email=deploy@local commit -qm "deploy"
 git -C "$tmp" push -f "$PWD" HEAD:gh-pages
 ```
 
-Then enable Pages for the `gh-pages` branch (once):
-
-```bash
-gh api -X POST repos/{owner}/{repo}/pages -f source[branch]=gh-pages -f source[path]=/
-```
+That only takes effect if Pages is switched back to "Deploy from a branch",
+so treat it strictly as a break-glass option.
 
 Result: `https://<owner>.github.io/<repo>/`.
 
