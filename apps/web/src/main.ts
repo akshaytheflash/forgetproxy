@@ -283,7 +283,7 @@ async function tellSecret(customText?: string, secret = true) {
 
 async function forgetBoth(query = "", displayText?: string) {
   const q = query.trim() || defaultForgetQuery();
-  const { itemIds } = fp.store.resolveForget(q);
+  const { itemIds } = await fp.previewForget(q);
   if (itemIds.length === 0) {
     pushBoth("user", displayText ?? `forget ${q}`);
     pushBoth("agent", `I don’t have a stored fact matching “${q}”, so there was nothing to shred.`);
@@ -301,6 +301,14 @@ async function forgetBoth(query = "", displayText?: string) {
     lastForgotten = { labelWord: forgottenFacts[0].labelWord, values: forgottenFacts.map((f) => f.value) };
   }
   rememberedFacts = rememberedFacts.filter((f) => !tags.includes(`entity:${f.labelWord}`));
+  // Scrub the ForgetProxy-side transcript itself: after a forget its own chat
+  // history must not keep displaying the secret. (The naive side deliberately
+  // keeps it — that asymmetry is the demo.) Demo instrumentation keeps the
+  // values in `secretValues` only to highlight/check leakage on the naive side.
+  for (const f of forgottenFacts) {
+    const rx = new RegExp(`(${escapeRe(f.value)})`, "gi");
+    for (const m of fpChat) m.text = m.text.replace(rx, "••• (forgotten)");
+  }
   forgotten = true;
   pushBoth("user", displayText ?? `forget ${q}`);
   pushBoth(
@@ -471,17 +479,21 @@ async function localRespond(ctx: string, prompt: string): Promise<string> {
   });
 }
 
-/** Fully local responder: WebLLM Qwen, with the mock only if the local load failed. */
+/** Fully local responder: WebLLM Qwen, with the mock only if the local load/call failed. Per-call fallbacks are labelled in the status line, never silent. */
 function attachResponder() {
+  const noteMockFallback = (err: unknown) => {
+    console.warn("Local model failed, falling back to mock:", err);
+    try { $("modelStatus").textContent = `Local model call failed (${err instanceof Error ? err.message : String(err)}) — that reply used the labelled mock fallback.`; } catch { /* status element mid-teardown */ }
+  };
   const responder = async (ctx: string, prompt: string): Promise<string> => {
     if (responderOn) {
       try { return await localRespond(ctx, prompt); }
-      catch (err) { console.warn("Local model failed, falling back to mock:", err); }
+      catch (err) { noteMockFallback(err); }
     } else if (modelReadyPromise && !modelResolved) {
       await modelReadyPromise;
       if (responderOn) {
         try { return await localRespond(ctx, prompt); }
-        catch (err) { console.warn("Local model failed, falling back to mock:", err); }
+        catch (err) { noteMockFallback(err); }
       }
     }
     return mockRespond(ctx, prompt);
@@ -558,61 +570,44 @@ async function loadLocalModel() {
     ]);
     if (!adapter) throw new Error("no WebGPU adapter on this device");
     status.textContent = "WebGPU found. Loading WebLLM… first download is ~1 GB, then it is cached locally.";
-    // Retry across CDNs and precision variants before ever falling back to mock:
-    // a single flaky CDN/GPU-compile failure must not silently become mock answers.
-    // NOTE: no q4f32 variant — a second precision doubles the ~1 GB cache
-    // footprint and can blow the browser storage quota (QuotaExceededError).
-    const attempts = [
-      { cdn: "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.78/+esm", model: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", label: "jsDelivr · q4f16" },
-      { cdn: "https://esm.run/@mlc-ai/web-llm@0.2.78", model: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", label: "esm.run · q4f16" },
-    ];
-    let engine: any = null;
-    let lastErr: unknown = null;
-    for (let i = 0; i < attempts.length && !engine; i++) {
-      const a = attempts[i];
-      try {
-        status.textContent = `Loading local model (attempt ${i + 1}/${attempts.length}: ${a.label})…`;
-        const webllm = await Promise.race([
-          import(/* @vite-ignore */ a.cdn) as Promise<any>,
-          new Promise((_resolve, reject) => setTimeout(() => reject(new Error("WebLLM library download timed out")), 30000)),
-        ]);
-        status.textContent = "Downloading Qwen2.5-1.5B-Instruct… 0%";
-        // A stalled download must not leave the composer locked forever: fail
-        // loudly (banner + Retry) only when progress has not moved for 4 min.
-        let lastProgressAt = Date.now();
-        let stallTimer: number | undefined;
-        const stalled = new Promise<never>((_resolve, reject) => {
-          stallTimer = window.setInterval(() => {
-            if (Date.now() - lastProgressAt > 240000) {
-              reject(new Error("local model download stalled for 4 minutes — Retry resumes from the cached shards"));
-            }
-          }, 5000);
-        });
-        try {
-          engine = await Promise.race([
-            webllm.CreateMLCEngine(a.model, {
-              initProgressCallback: (p: any) => {
-                lastProgressAt = Date.now();
-                const pct = Math.round((p?.progress ?? 0) * 100);
-                progress.value = pct;
-                status.textContent = `Downloading Qwen2.5-1.5B-Instruct (real local model)… ${pct}%`;
-              },
-            }),
-            stalled,
-          ]);
-        } finally {
-          if (stallTimer !== undefined) window.clearInterval(stallTimer);
+    // WebLLM *code* is bundled with the demo (same-origin, lockfile-pinned) —
+    // never fetched as executable JS from a CDN. Only the model *weights*
+    // (~1 GB, data) download at runtime and are cached by the browser.
+    // NOTE: only the q4f16 model id — a second precision would double the
+    // ~1 GB cache footprint and can blow the browser storage quota.
+    status.textContent = "Loading bundled WebLLM (same-origin code)…";
+    const webllm = await Promise.race([
+      import("@mlc-ai/web-llm") as Promise<any>,
+      new Promise((_resolve, reject) => setTimeout(() => reject(new Error("WebLLM library load timed out")), 30000)),
+    ]);
+    status.textContent = "Downloading Qwen2.5-1.5B-Instruct… 0%";
+    // A stalled download must not leave the composer locked forever: fail
+    // loudly (banner + Retry) only when progress has not moved for 4 min.
+    let lastProgressAt = Date.now();
+    let stallTimer: number | undefined;
+    const stalled = new Promise<never>((_resolve, reject) => {
+      stallTimer = window.setInterval(() => {
+        if (Date.now() - lastProgressAt > 240000) {
+          reject(new Error("local model download stalled for 4 minutes — Retry resumes from the cached shards"));
         }
-      } catch (err) {
-        lastErr = err;
-        console.warn(`Local model attempt ${i + 1} (${a.label}) failed:`, err);
-        if (String(err).includes("QuotaExceeded")) break; // retrying another CDN caches the same weights — pointless
-        if (String(err).includes("stalled")) break; // don't start a second parallel download
-        progress.value = 0;
-        status.textContent = `Load attempt ${i + 1} failed (${err instanceof Error ? err.message : String(err)}). ${i + 1 < attempts.length ? "Retrying with another source…" : ""}`;
-      }
+      }, 5000);
+    });
+    let engine: any;
+    try {
+      engine = await Promise.race([
+        webllm.CreateMLCEngine("Qwen2.5-1.5B-Instruct-q4f16_1-MLC", {
+          initProgressCallback: (p: any) => {
+            lastProgressAt = Date.now();
+            const pct = Math.round((p?.progress ?? 0) * 100);
+            progress.value = pct;
+            status.textContent = `Downloading Qwen2.5-1.5B-Instruct (real local model)… ${pct}%`;
+          },
+        }),
+        stalled,
+      ]);
+    } finally {
+      if (stallTimer !== undefined) window.clearInterval(stallTimer);
     }
-    if (!engine) throw lastErr instanceof Error ? lastErr : new Error(String(lastErr ?? "local model load failed"));
     (window as unknown as { __fpEngine?: unknown }).__fpEngine = engine;
     attachResponder();
     responderOn = true;

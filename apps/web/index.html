@@ -200,8 +200,8 @@
     </main>
 
     <footer class="foot">
-      <p><strong>Model:</strong> <span id="modelName">not loaded (awaiting your choice)</span> Fully local at runtime: the Qwen2.5-1.5B model downloads via WebLLM only after you click “Load model” (about 870 MB once, then cached in this browser), and chat stays locked until your choice resolves. “Continue without model” runs the labelled deterministic mock with no download; if a consented model load fails, the mock takes over with a visible banner. No API keys are used. Leakage here always comes from the context each agent actually sends, never from a faked score.</p>
-      <p>All cryptography runs locally in your browser (Web Crypto + noble). Nothing is uploaded. The same core powers the CLI verifier: <span class="mono">npm run demo</span> · <span class="mono">npm run verify -- receipt.json</span></p>
+      <p><strong>Model:</strong> <span id="modelName">not loaded (awaiting your choice)</span> Fully local at runtime: WebLLM code is bundled with this page and the Qwen2.5-1.5B model weights download only after you click “Load model” (about 870 MB once, then cached in this browser), and chat stays locked until your choice resolves. “Continue without model” runs the labelled deterministic mock with no download; if a consented model load fails, the mock takes over with a visible banner. No API keys are used. Leakage here always comes from the context each agent actually sends, never from a faked score.</p>
+      <p>All cryptography runs locally in your browser (Web Crypto + noble). Nothing is uploaded. This browser demo is <strong>session-only</strong>: refreshing clears memory (the CLI harness can persist an encrypted vault — see README). The same core powers the CLI verifier: <span class="mono">npm run demo</span> · <span class="mono">npm run verify -- receipt.json --pin &lt;signer-public-key&gt;</span></p>
     </footer>
 
     <script type="module" src="/src/main.ts"></script>

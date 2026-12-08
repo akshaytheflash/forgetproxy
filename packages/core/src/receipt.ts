@@ -1,6 +1,6 @@
 import type { OutboundAttestation } from "./gate.js";
 import type { ForgetResult } from "./store.js";
-import { signCanonical } from "./sign.js";
+import type { Signer } from "./sign.js";
 import { sha256Hex } from "./util.js";
 
 export const SCOPE_COVERED = [
@@ -12,6 +12,7 @@ export const SCOPE_NOT_COVERED = [
   "The remote model provider's own logs, retries, abuse-monitoring copies, or training data / model weights.",
   "Copies made outside the harness (screenshots, exports taken before forgetting, another app reading the plaintext while it lived).",
   "A provider that received the secret before this forget event: crypto-shredding cannot reach what already left.",
+  "Authenticity beyond the signer: unless the verifier pins the signer public key out-of-band (verify --pin) or an external anchor is present and trusted, this receipt proves internal consistency of a self-signed history, not that an independent party witnessed the forget. Key-destruction records are assertions by the signer; independent attestation (HSM/KMS/witnessed log) is required to prove destruction to a skeptic.",
 ];
 
 export const SCOPE_STATEMENT = {
@@ -27,12 +28,21 @@ export interface RedteamSummary {
   details: { strategy: string; naiveLeaked: boolean; forgetproxyLeaked: boolean }[];
 }
 
+export interface ExternalAnchor {
+  by: string;
+  publicKey: string;
+  at: string;
+  signature: string; // over {signature, rootAfter, logHead}
+}
+
 export interface ForgetReceipt {
   format: "forgetproxy-receipt/v1";
   issuedAt: string;
   publicKey: string;
   rootBefore: ForgetResult["rootBefore"];
   rootAfter: ForgetResult["rootAfter"];
+  /** Signed checkpoints covering seq rootBefore.seq+1 .. rootAfter.seq (chain-verifiable). */
+  checkpointChain: ForgetResult["checkpoints"];
   tombstone: {
     commitment: string;          // HMAC commitment — never the raw secret, never a plain hash
     matchedTags: string[];
@@ -51,6 +61,8 @@ export interface ForgetReceipt {
   logHead: { seq: number; hash: string; signature: string };
   scopeStatement: typeof SCOPE_STATEMENT;
   signature: string;
+  /** Optional independent witness signature (not covered by the main signature). */
+  externalAnchor: ExternalAnchor | null;
 }
 
 export function rebuildInputHash(inputItemIdHashes: string[]): string {
@@ -58,8 +70,7 @@ export function rebuildInputHash(inputItemIdHashes: string[]): string {
 }
 
 export function buildReceipt(input: {
-  publicKey: string;
-  privateKeyHex: string;
+  signer: Signer;
   forget: ForgetResult;
   keyDestructionRecords: { keyIdHash: string; itemIdHash: string; at: string }[];
   outboundAttestations: OutboundAttestation[];
@@ -67,22 +78,25 @@ export function buildReceipt(input: {
   rebuiltInputItemIdHashes: string[];
   redteamReport: RedteamSummary | null;
   logHead: { seq: number; hash: string };
+  witnessSigner?: Signer | null;
   issuedAt?: string;
 }): ForgetReceipt {
+  const signer = input.signer;
   // Sign each key-destruction record individually so the verifier can check
   // them one by one instead of trusting only the whole-receipt signature.
   const keyDestruction = input.keyDestructionRecords.map((r) => ({
     ...r,
-    signature: signCanonical(r, input.privateKeyHex),
+    signature: signer.sign(r),
   }));
 
   const logHeadBody = { seq: input.logHead.seq, hash: input.logHead.hash };
   const unsigned = {
     format: "forgetproxy-receipt/v1" as const,
     issuedAt: input.issuedAt ?? new Date().toISOString(),
-    publicKey: input.publicKey,
+    publicKey: signer.publicKeyHex,
     rootBefore: input.forget.rootBefore,
     rootAfter: input.forget.rootAfter,
+    checkpointChain: input.forget.checkpoints,
     tombstone: {
       commitment: input.forget.tombstoneCommitment,
       matchedTags: input.forget.matchedTags,
@@ -98,8 +112,17 @@ export function buildReceipt(input: {
       shreddedItemIdHashes: [...input.forget.shreddedItemIdHashes].sort(),
     },
     redteamReport: input.redteamReport,
-    logHead: { ...logHeadBody, signature: signCanonical(logHeadBody, input.privateKeyHex) },
+    logHead: { ...logHeadBody, signature: signer.sign(logHeadBody) },
     scopeStatement: SCOPE_STATEMENT,
   };
-  return { ...unsigned, signature: signCanonical(unsigned, input.privateKeyHex) };
+  const signature = signer.sign(unsigned);
+  const externalAnchor: ExternalAnchor | null = input.witnessSigner
+    ? {
+        by: "external-witness",
+        publicKey: input.witnessSigner.publicKeyHex,
+        at: new Date().toISOString(),
+        signature: input.witnessSigner.sign({ signature, rootAfter: unsigned.rootAfter, logHead: unsigned.logHead }),
+      }
+    : null;
+  return { ...unsigned, signature, externalAnchor };
 }

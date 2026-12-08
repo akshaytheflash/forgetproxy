@@ -39,8 +39,18 @@ Verify a receipt yourself, anywhere:
 
 ```bash
 npm run verify -- receipt.json        # PASS/FAIL per check, exit code 0/1
+npm run verify -- receipt.json --pin <signer-public-key>   # also require the known signer identity
 npm test                              # canary suite: random secret absent everywhere after forget
 ```
+
+A receipt is self-signed: without `--pin` (or an external witness anchor, set
+`FP_WITNESS_PRIVATE_KEY` when generating) it proves the receipt is internally
+consistent under *some* key — pin the signer key you expect (the demo prints
+it) for identity assurance. The CLI harness can also persist a session as a
+passphrase-encrypted vault: `FORGETPROXY_PASSPHRASE=… npm run run` (state lands
+in `.forgetproxy/vault.json`, gitignored; signer identity survives restarts,
+which is what makes `--pin` meaningful across sessions). The browser demo
+remains session-only: refreshing clears it.
 
 ## How it works, in one breath
 
@@ -67,7 +77,10 @@ opencode integration notes: [docs/ARCHITECTURE-NOTES.md](docs/ARCHITECTURE-NOTES
 The proof covers the harness, its storage, and every byte it sends. It does
 **not** cover the remote model provider’s own logs or weights — only a TEE
 attestation or a provider contract could extend it there. That limit is
-printed in every receipt. See “Scope of proof” in the demo.
+printed in every receipt. See “Scope of proof” in the demo. Likewise, a
+receipt's key-destruction records are assertions by its signer: pin the signer
+key (above) or attach a witness anchor for identity assurance, and treat
+destruction itself as proven only with an independent attestor (HSM/KMS).
 
 ## Layout
 

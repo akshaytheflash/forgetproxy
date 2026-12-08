@@ -19,25 +19,39 @@ export function extractFacts(contextText: string): MockFact[] {
   for (const line of contextText.split("\n")) {
     if (/^\[(user|system|assistant)\]/i.test(line.trim())) continue;
     const clean = line.replace(/^\[[^\]]*\]\s*/, "");
-    // "my earphones are red" / "my name is Rizz" / "my friend was Sam".
-    const re = /([A-Za-z][A-Za-z ]*?)\s+(is|are|was|were)\s+([A-Za-z][A-Za-z]*(?:\s+[A-Z][A-Za-z]*)?)/g;
+    // "my earphones are red" / "my name is Rizz and my city is Osaka" /
+    // "my password is Hunter2" / "my email is a@b.com" — values run to the
+    // next clause/sentence boundary (not truncated at 1–2 words), and
+    // EVERY fact in the line is extracted, not just the first.
+    const re = /\b(?:my|our)\s+([A-Za-z][A-Za-z ]*?)\s+(is|are|was|were)\s+/gi;
     let m: RegExpExecArray | null;
     while ((m = re.exec(clean)) !== null) {
-      // Restrict to user-owned facts ("my …"), so questions and general
-      // statements never become fake memories.
-      const raw = m[1].trim().split("\n").pop()!.trim().toLowerCase()
-        .replace(/^(?:please\s+)?remember(?:\s+that)?\s+/i, "")
-        .trim();
-      const owned = raw.match(/^(?:my|our)\s+(.+)$/);
-      if (!owned) continue;
-      const label = owned[1].replace(/^(?:the|my|our|your)\s+/i, "").trim();
-      if (stopLabel.includes(label) || label.length < 3) continue;
-      const value = m[3].trim();
-      if (value.length < 2 || stopValue.has(value.toLowerCase())) continue;
-      const key = `${label}=${value.toLowerCase()}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      facts.push({ label, value, verb: m[2].toLowerCase() });
+      const label = m[1].trim().toLowerCase().replace(/^(?:the|my|our|your)\s+/i, "").trim();
+      const valueStart = m.index + m[0].length;
+      const tail = clean.slice(valueStart);
+      const cuts = [
+        tail.search(/\s+and\s+(?:my|our)\s+/i),
+        tail.search(/[.!?;](?:\s|$)/),
+        tail.search(/\s+with\s+(?:my|our)\s+/i),
+        tail.search(/\s+\|\s+/),
+      ].filter((n) => n >= 0);
+      const value = tail.slice(0, cuts.length ? Math.min(...cuts) : tail.length);
+      const v = value.trim().replace(/[,;:]+$/, "").trim();
+      if (label.length >= 3 && !stopLabel.includes(label) && v.length >= 2 && !stopValue.has(v.toLowerCase())) {
+        const key = `${label}=${v.toLowerCase()}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          facts.push({ label, value: v, verb: m[2].toLowerCase() });
+        }
+      }
+      re.lastIndex = valueStart; // keep scanning: a later "and my …" fact follows
+    }
+    // "I live in Berlin" → city fact (user-owned by construction).
+    const live = clean.match(/\bi live in\s+([A-Za-z][A-Za-z .'-]*?)(?:[.!?;]|$|\s+and\s+(?:my|our)\s+|\s+with\s+(?:my|our)\s+)/i);
+    if (live) {
+      const v = live[1].trim();
+      const key = `city=${v.toLowerCase()}`;
+      if (v.length >= 2 && !seen.has(key)) { seen.add(key); facts.push({ label: "city", value: v, verb: "is" }); }
     }
   }
   return facts;

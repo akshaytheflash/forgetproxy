@@ -56,8 +56,10 @@ is **committed before, recomputable, and proves absence**:
   short mathematical proof that its slot in the tree is now *empty* under
   `root_after`. Not “we promise it’s gone” — a checkable proof of absence.
 - **The tombstone is a commitment, not the secret.** It’s an HMAC of the
-  secret’s identifier with a random key that never leaves the keystore:
-  irreversible, and not a plain hash a dictionary attack could reverse.
+  matched tags and the shredded item-hash set with a random key that never
+  leaves the keystore: irreversible, and not a plain hash a dictionary
+  attack could reverse. (A verifier checks its format and that the receipt
+  signature binds it — the HMAC key itself is never published.)
 
 Flip one byte of the receipt and verification fails — try the tamper button.
 

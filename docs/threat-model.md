@@ -44,13 +44,23 @@ attacker is not arguing with our UI, they are arguing with recomputation.
 
 ## Residual risks (stated, not hidden)
 
-- **Gate watchlist is volatile**: tombstoned secret strings are held only in
-  the gate’s memory to scan post-forget traffic. A process restart loses the
-  watch (the rebuilt context still cannot contain the secret — the keys are
-  gone — but the *attestation* guarantee for the new session restarts).
-- **Keystore protection**: in production the data-key store must itself be
-  encrypted under a master key (HSM/KMS/OS keychain). The demo keeps keys in
-  memory/localStorage per process.
+- **Gate watchlist is volatile unless vaulted**: tombstoned secret strings
+  are held only in the gate’s memory to scan post-forget traffic (inside the
+  passphrase-encrypted vault when a host persists one). A process restart
+  without a vault loses the watch (the rebuilt context still cannot contain
+  the secret — the keys are gone — but the *attestation* guarantee for the
+  new session restarts). The watch necessarily holds plaintext secrets in
+  process memory; a memory dump of the live process can recover them.
+- **Keystore protection**: data keys are non-extractable `CryptoKey`s in a
+  `#private` map by default. Persistence requires the encrypted vault
+  (PBKDF2 + AES-GCM), whose hosts must opt into extractable keys so they can
+  be wrapped — that host's passphrase (or HSM/KMS/OS keychain in production)
+  is the trust root. JS heap copies of key material cannot be zeroized;
+  treat a compromised *live* process as fully compromising, vault or not.
+- **Signer authenticity**: receipts are self-signed. Pinning
+  (`verify --pin`) or a trusted external witness anchor is required for
+  identity assurance; key-destruction records remain signer assertions
+  until an independent attestor (HSM/KMS/witnessed log) is deployed.
 - **Low-entropy secrets**: tombstones are HMACs with a secret key, so the
   receipt does not enable dictionary attacks; but anyone who *knows* the
   secret and the tag can of course recognize their own secret in old contexts
