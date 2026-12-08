@@ -17,16 +17,16 @@ npm run build:web        # -> apps/web/dist
 ## Option A — GitHub Pages (automatic)
 
 `.github/workflows/pages.yml` builds `apps/web/dist`, copies `index.html` to
-`404.html` for the SPA fallback, and publishes the result on **every push to
-`main`**. Nothing to run by hand: merge, wait about a minute, refresh
-`https://<owner>.github.io/<repo>/`.
+`404.html` for the SPA fallback, and force-pushes the result to the `gh-pages`
+branch on **every push to `main`**. Nothing to run by hand: merge, wait about a
+minute, refresh `https://<owner>.github.io/<repo>/`.
 
-Pages is served from GitHub Actions artifacts (`Settings → Pages → Source:
-GitHub Actions`), not from a branch. The `gh-pages` branch is a leftover from
-the old manual publishes and is no longer read.
+Pages is served "from a branch" (`gh-pages`, `/`). That branch is disposable:
+each deploy replaces it with a single fresh commit, so never commit there
+directly.
 
-If Actions is unavailable and you need to publish now, the old manual route
-still works against that branch:
+If Actions is unavailable and you need to publish right now, the same thing by
+hand from the repo root:
 
 ```bash
 npm run build:web
@@ -38,9 +38,6 @@ git -C "$tmp" init -q && git -C "$tmp" add -A
 git -C "$tmp" -c user.name=deploy -c user.email=deploy@local commit -qm "deploy"
 git -C "$tmp" push -f "$PWD" HEAD:gh-pages
 ```
-
-That only takes effect if Pages is switched back to "Deploy from a branch",
-so treat it strictly as a break-glass option.
 
 Result: `https://<owner>.github.io/<repo>/`.
 
