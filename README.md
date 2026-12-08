@@ -13,8 +13,9 @@ with `forgetproxy verify`, no trust in us required).
 ![ForgetProxy web demo: naive agent vs ForgetProxy agent, live context windows](docs/screenshots/hero.png)
 
 **Live demo:** https://akshaytheflash.github.io/forgetproxy/ — static, HTTPS,
-no backend. The model downloads (~1 GB) into your browser cache on first open;
-the composer stays locked until it is ready.
+no backend. Nothing downloads until you click “Load model” in the consent
+dialog (~870 MB once, then cached in your browser); “Continue without model”
+runs the labelled mock instantly. The composer stays locked until you choose.
 
 ## Quick start (3 commands)
 
@@ -27,10 +28,12 @@ npm run web     # 3. browser demo → open http://localhost:5173
 Then, in the browser: tell both agents the secret, press **Forget my friend**
 (or type naturally: “remember my name is Rizz” → “what is my name?” → “forget
 my name”), run the red team, generate the receipt, verify it — and tamper with
-one byte to watch verification fail. No backend, no API keys — fully local at runtime:
-a real Qwen2.5-1.5B model auto-loads via WebLLM on page open (chat stays
-locked until it is ready, ~1 GB cached after first download), with a
-deterministic mock only as last-resort fallback if WebGPU cannot load.
+one byte to watch verification fail. No backend, no API keys. On open, a consent
+dialog asks before anything downloads: “Load model” fetches the real
+Qwen2.5-1.5B via WebLLM (~870 MB once, then cached in the browser; chat stays
+locked until it resolves), while “Continue without model” runs the labelled
+deterministic mock instantly with no download at all. If a consented load
+fails, the mock fallback takes over with a visible banner.
 
 Verify a receipt yourself, anywhere:
 

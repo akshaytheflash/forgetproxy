@@ -13,12 +13,15 @@ here (SPEC rule: "make a reasonable decision, note it in PLAN.md, and keep movin
    Tests: `node:test` via `tsx`? No — Vitest is avoided; tests run with the
    built-in Node test runner against `tsc` output of core, OR Vitest if install
    is clean. Decide in Phase 2 by what installs reliably; reliability wins.
-2. **Web demo model.** Default model is the real **Qwen2.5-1.5B-Instruct**
-   via WebLLM (fully local, no API keys): it auto-loads on page open and the
-   composer stays locked until it resolves. The deterministic **mock model**
-   is only a labelled fallback when WebGPU/download/quota genuinely fails —
-   never a silent substitute; a persistent banner states the exact reason and
-   offers Retry. Model calls are serialized (WebLLM rejects concurrent
+2. **Web demo model.** The real **Qwen2.5-1.5B-Instruct** via WebLLM (fully
+   local, no API keys) is opt-in only: a consent dialog on open states the
+   model name, the ~870 MB first download and its storage/RAM cost, and
+   nothing downloads until the visitor clicks "Load model" (the composer
+   stays locked until the choice resolves). "Continue without model" runs
+   the deterministic **mock model** immediately, labelled as such, with no
+   download. The mock is otherwise only a labelled fallback when a consented
+   WebGPU/download/quota load genuinely fails — never a silent substitute;
+   a persistent banner states the exact reason and offers Retry. Model calls are serialized (WebLLM rejects concurrent
    completions) and a stalled download fails loudly after four minutes of no
    progress. Memory intents work in natural language — "remember my name is
    Rizz", "what is my name?", "forget my name", "forget everything" — not just

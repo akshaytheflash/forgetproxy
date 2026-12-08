@@ -24,13 +24,13 @@
         <strong>structurally unreachable</strong>, then hands you a signed receipt you can verify yourself.</p>
       </div>
       <div class="top-actions">
-        <button id="btnPlay" class="btn primary" type="button">Play guided demo</button>
-        <button id="btnModel" class="btn" type="button" disabled title="A real Qwen2.5-1.5B model loads locally via WebLLM on page open. If WebGPU or the download is unavailable, a mock fallback takes over and this button retries.">Loading local model…</button>
+        <button id="btnPlay" class="btn primary" type="button" disabled>Play guided demo</button>
+        <button id="btnModel" class="btn" type="button" title="Nothing downloads until you choose: this button asks first, then loads the local Qwen2.5-1.5B model via WebLLM. Continuing without it runs the labelled mock instead.">Load local model…</button>
         <button id="btnTheme" class="btn ghost" type="button" aria-label="Toggle light or dark theme">Theme</button>
         <button id="btnReset" class="btn ghost" type="button">Reset</button>
-        <p id="modelStatus" class="model-status" role="status">Loading a real local model…</p>
+        <p id="modelStatus" class="model-status" role="status">Nothing has been downloaded yet. Choose whether to load the local model.</p>
         <progress id="modelProgress" class="model-progress" max="100" value="0" hidden aria-label="Local model download progress"></progress>
-        <p class="or-note">Fully local: no API keys, no external model service. Qwen2.5-1.5B runs in your browser via WebLLM; the mock is only a last-resort fallback if WebGPU cannot load.</p>
+        <p class="or-note">Fully local after download: no API keys, no external model service at runtime. The model file itself downloads only after you click “Load model”. “Continue without model” runs the labelled mock with no download and no browser-storage cost.</p>
       </div>
     </header>
 
@@ -38,6 +38,25 @@
       <p id="modelBannerText"></p>
       <button id="btnModelRetry" class="btn small" type="button">Retry local model</button>
     </div>
+
+    <!-- Informed consent gate: no model file, WebLLM code or GPU work starts
+         until the visitor picks one of the two buttons below. -->
+    <dialog id="modelConsent" class="consent-dialog" aria-labelledby="consentTitle" aria-describedby="consentDesc">
+      <h2 id="consentTitle">Load the local AI model?</h2>
+      <p id="consentDesc">This demo can answer you with a real language model running entirely in your browser. It only starts after you say so here. Nothing has been downloaded yet.</p>
+      <ul class="consent-facts">
+        <li><strong>Model:</strong> Qwen2.5-1.5B-Instruct (WebLLM, q4f16), downloaded from a public CDN.</li>
+        <li><strong>Size:</strong> about 870 MB on first load, then cached in this browser's storage for this site. Repeat visits reuse the cache.</li>
+        <li><strong>Impact:</strong> a one-time data download, plus sustained RAM and GPU use while the demo runs. Worth skipping on mobile data or a weak device.</li>
+        <li><strong>Privacy:</strong> after the download, inference is fully local. Your chat and facts never leave this device.</li>
+      </ul>
+      <p id="consentDataSaver" class="consent-warn" hidden>Your browser reports that data saving is on. The mock option avoids the download entirely.</p>
+      <div class="consent-actions">
+        <button id="btnConsentLoad" class="btn primary" type="button">Load model (~870 MB)</button>
+        <button id="btnConsentSkip" class="btn ghost" type="button">Continue without model</button>
+      </div>
+      <p class="consent-note">“Continue without model” runs a deterministic mock instantly, with no download and nothing written to browser storage. Replies are labelled as mock, and the forgetting proof does not depend on the model. You can load the real model later from the header button.</p>
+    </dialog>
 
     <div id="demoBar" class="demo-bar" hidden>
       <p id="demoCaption" class="demo-caption" aria-live="polite"></p>
@@ -80,7 +99,7 @@
       <form id="composer" class="composer">
         <label class="sr-only" for="composerInput">Message to both agents</label>
         <input id="composerInput" type="text" autocomplete="off" disabled
-               placeholder='Loading the real local model first — chat unlocks when it is ready…' />
+               placeholder='Choose “Load model” or “Continue without model” first — chat unlocks after your choice…' />
         <button id="btnSend" class="btn primary" type="submit" disabled>Send to both</button>
       </form>
 
@@ -181,7 +200,7 @@
     </main>
 
     <footer class="foot">
-      <p><strong>Model:</strong> <span id="modelName">loading Qwen2.5-1.5B (WebLLM)…</span> Fully local: a real Qwen2.5-1.5B model auto-loads via WebLLM on page open (chat stays locked until it is ready), with a deterministic mock model only as last-resort fallback if WebGPU cannot load. No API keys and no external model service are used. Leakage here always comes from the context each agent actually sends, never from a faked score.</p>
+      <p><strong>Model:</strong> <span id="modelName">not loaded (awaiting your choice)</span> Fully local at runtime: the Qwen2.5-1.5B model downloads via WebLLM only after you click “Load model” (about 870 MB once, then cached in this browser), and chat stays locked until your choice resolves. “Continue without model” runs the labelled deterministic mock with no download; if a consented model load fails, the mock takes over with a visible banner. No API keys are used. Leakage here always comes from the context each agent actually sends, never from a faked score.</p>
       <p>All cryptography runs locally in your browser (Web Crypto + noble). Nothing is uploaded. The same core powers the CLI verifier: <span class="mono">npm run demo</span> · <span class="mono">npm run verify -- receipt.json</span></p>
     </footer>
 

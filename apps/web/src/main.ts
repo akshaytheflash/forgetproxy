@@ -36,6 +36,12 @@ let responderOn = false;
 /** Chat unlocks only once the local model load has resolved (ready or fallback). */
 let modelResolved = false;
 let modelReadyPromise: Promise<void> | null = null;
+/**
+ * Informed consent: no WebLLM code or model bytes load until the visitor
+ * picks "Load model" in the consent dialog. "Continue without model" is an
+ * equally valid choice and runs the labelled mock with zero download.
+ */
+let modelChoiceMade = false;
 
 interface ChatMsg { role: "user" | "agent" | "system"; text: string }
 let naiveChat: ChatMsg[] = [];
@@ -187,12 +193,16 @@ function defaultForgetQuery(): string {
 }
 
 function updateButtons() {
-  const modelPending = !modelResolved;
+  const consentPending = !modelChoiceMade;
+  const modelPending = consentPending || !modelResolved;
   const composer = $("composerInput") as HTMLInputElement;
   composer.disabled = modelPending || busy;
-  composer.placeholder = modelPending
-    ? "Loading the real local model first — chat unlocks when it is ready…"
-    : "e.g. remember my name is Rizz · forget my name · who is my friend?";
+  composer.placeholder = consentPending
+    ? "Choose “Load model” or “Continue without model” first — chat unlocks after your choice…"
+    : modelPending
+      ? "Loading the real local model first — chat unlocks when it is ready…"
+      : "e.g. remember my name is Rizz · forget my name · who is my friend?";
+  ($("btnPlay") as HTMLButtonElement).disabled = consentPending || busy;
   ($("btnSend") as HTMLButtonElement).disabled = modelPending || busy;
   const forgetBtn = $("btnForget") as HTMLButtonElement;
   const latest = latestFact();
@@ -309,6 +319,8 @@ async function forgetBoth(query = "", displayText?: string) {
 }
 
 async function sendBoth(prompt: string) {
+  // Consent comes first: an unanswered dialog means no model work at all.
+  if (!modelChoiceMade) { openConsent(); return; }
   // Never answer with the mock while the local model is still loading.
   if (!modelResolved && modelReadyPromise) await modelReadyPromise;
   // Persist fact-bearing statements ("my name is …") as memory items BEFORE
@@ -480,9 +492,47 @@ function attachResponder() {
 
 let modelLoading = false;
 
+/* ---------------- model consent gate ---------------- */
+
+function consentDialog() {
+  return $("modelConsent") as HTMLDialogElement;
+}
+
+function openConsent() {
+  const dialog = consentDialog();
+  const conn = (navigator as unknown as { connection?: { saveData?: boolean } }).connection;
+  $("consentDataSaver").hidden = !conn?.saveData;
+  if (!dialog.open) dialog.showModal();
+}
+
+/** "Continue without model": zero download, zero storage, labelled mock. */
+function chooseMock() {
+  modelChoiceMade = true;
+  modelResolved = true;
+  responderOn = false;
+  attachResponder();
+  const btn = $("btnModel") as HTMLButtonElement;
+  btn.disabled = false;
+  btn.textContent = "Load local model";
+  $("modelName").textContent = "deterministic mock model (download declined)";
+  $("modelStatus").textContent = "You chose not to download the model. The labelled mock is answering — no download and no browser-storage cost. The forgetting proof does not depend on the model. Use “Load local model” in the header if you change your mind.";
+  $("modelBanner").hidden = true;
+  if (consentDialog().open) consentDialog().close();
+  updateButtons();
+}
+
+/** "Load model": the only path that starts a WebLLM download. */
+function chooseLoad() {
+  modelChoiceMade = true;
+  if (consentDialog().open) consentDialog().close();
+  modelReadyPromise = loadLocalModel();
+  updateButtons();
+}
+
 /**
- * Real local model first: auto-attempts WebLLM (Qwen2.5-1.5B) on page load.
- * The deterministic mock is only a fallback if WebGPU or the download fails.
+ * Real local model, consented first: loads WebLLM (Qwen2.5-1.5B) only when
+ * the visitor clicked "Load model". The deterministic mock is only a
+ * fallback if WebGPU or the download fails after that.
  */
 async function loadLocalModel() {
   if (modelLoading || responderOn) return;
@@ -712,8 +762,17 @@ $("btnDownload").addEventListener("click", () => {
   URL.revokeObjectURL(a.href);
 });
 $("btnReset").addEventListener("click", () => resetAll());
-$("btnModel").addEventListener("click", () => void loadLocalModel());
+$("btnModel").addEventListener("click", () => {
+  // Before consent this only re-opens the dialog; after an explicit choice
+  // (skip, or a failed load) the same button is the opt-in / retry path.
+  if (!modelChoiceMade) openConsent();
+  else void loadLocalModel();
+});
 $("btnModelRetry").addEventListener("click", () => void loadLocalModel());
+$("btnConsentLoad").addEventListener("click", () => chooseLoad());
+$("btnConsentSkip").addEventListener("click", () => chooseMock());
+// Esc must not bypass the gate: leaving without choosing is not a choice.
+consentDialog().addEventListener("cancel", (e) => e.preventDefault());
 $("btnTheme").addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = next;
@@ -780,8 +839,9 @@ $("scopeCovered").innerHTML = SCOPE_COVERED.map((s) => `<li>${esc(s)}</li>`).joi
 $("scopeNot").innerHTML = SCOPE_NOT_COVERED.map((s) => `<li>${esc(s)}</li>`).join("");
 $("scopeNote").textContent = SCOPE_STATEMENT.note;
 void renderAll();
-// Fully local: the WebLLM model auto-loads on open; chat stays locked until
-// it resolves (mock only if the local load genuinely fails).
+// Informed consent first: show the dialog and download nothing. WebLLM only
+// starts when the visitor clicks "Load model"; "Continue without model"
+// unlocks chat on the labelled mock with no download at all.
 attachResponder();
-modelReadyPromise = loadLocalModel();
 updateButtons();
+openConsent();
