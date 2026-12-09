@@ -2,7 +2,8 @@
   "project": {
     "name": "ForgetProxy",
     "tagline": "Provable forgetting for AI agents.",
-    "team": "AKSHAY",
+    "team": "TEAM DOMINATORS",
+    "members": ["Akshay", "Chitransh Tiwari"],
     "promise": "Tell the agent to forget. Watch the key burn, then verify the receipt yourself.",
     "github": "github.com/akshaytheflash/forgetproxy",
     "demo": "akshaytheflash.github.io/forgetproxy/"
