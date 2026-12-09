@@ -33,7 +33,9 @@ dialog asks before anything downloads: “Load model” fetches the real
 Qwen2.5-1.5B via WebLLM (~870 MB once, then cached in the browser; chat stays
 locked until it resolves), while “Continue without model” runs the labelled
 deterministic mock instantly with no download at all. If a consented load
-fails, the mock fallback takes over with a visible banner.
+fails, the mock fallback takes over with a visible banner. Tick “Remember my
+choice” and the dialog is skipped on later visits (one `localStorage` entry;
+unticked stores nothing, and the footer link forgets it again).
 
 Verify a receipt yourself, anywhere:
 

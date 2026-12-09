@@ -42,6 +42,15 @@ let modelReadyPromise: Promise<void> | null = null;
  * equally valid choice and runs the labelled mock with zero download.
  */
 let modelChoiceMade = false;
+/**
+ * "Remember my choice": one versioned localStorage entry, so a returning
+ * visitor is not asked again. Bumping CONSENT_VERSION re-asks everyone.
+ */
+type ConsentChoice = "model" | "mock";
+const CONSENT_KEY = "forgetproxy-consent";
+const CONSENT_VERSION = 1;
+/** Mirror of what is stored, so the footer can offer to erase it. */
+let storedConsent: ConsentChoice | null = null;
 
 interface ChatMsg { role: "user" | "agent" | "system"; text: string }
 let naiveChat: ChatMsg[] = [];
@@ -517,8 +526,44 @@ function openConsent() {
   if (!dialog.open) dialog.showModal();
 }
 
-/** "Continue without model": zero download, zero storage, labelled mock. */
-function chooseMock() {
+/* ---------------- remembered consent ---------------- */
+
+function readStoredConsent(): ConsentChoice | null {
+  try {
+    const raw = localStorage.getItem(CONSENT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { v?: number; choice?: string };
+    if (parsed.v !== CONSENT_VERSION) return null;
+    return parsed.choice === "model" || parsed.choice === "mock" ? parsed.choice : null;
+  } catch {
+    return null; // private mode or a malformed entry: just ask again
+  }
+}
+
+/** Persist the dialog choice when the box is ticked; "don't remember" clears it. */
+function persistChoice(choice: ConsentChoice) {
+  const remember = ($("consentRemember") as HTMLInputElement).checked;
+  try {
+    if (remember) {
+      localStorage.setItem(CONSENT_KEY, JSON.stringify({ v: CONSENT_VERSION, choice, at: new Date().toISOString() }));
+    } else {
+      localStorage.removeItem(CONSENT_KEY);
+    }
+  } catch { /* private mode: the choice simply will not stick */ }
+  storedConsent = remember ? choice : null;
+  $("choiceNote").hidden = !storedConsent;
+}
+
+/** Footer "forget it": the stored choice is erased, the asking resumes next visit. */
+function forgetStoredConsent() {
+  try { localStorage.removeItem(CONSENT_KEY); } catch { /* ignore */ }
+  storedConsent = null;
+  $("choiceNote").hidden = true;
+  $("modelStatus").textContent = "Remembered choice deleted. This visit keeps whatever is loaded; the dialog asks again next time. Loaded model files are cached by the browser — clear site data to remove those too.";
+}
+
+/** "Continue without model": zero download, labelled mock. `remembered` skips the dialog copy about this visit. */
+function chooseMock(remembered = false) {
   modelChoiceMade = true;
   modelResolved = true;
   responderOn = false;
@@ -526,8 +571,12 @@ function chooseMock() {
   const btn = $("btnModel") as HTMLButtonElement;
   btn.disabled = false;
   btn.textContent = "Load local model";
-  $("modelName").textContent = "deterministic mock model (download declined)";
-  $("modelStatus").textContent = "You chose not to download the model. The labelled mock is answering — no download and no browser-storage cost. The forgetting proof does not depend on the model. Use “Load local model” in the header if you change your mind.";
+  $("modelName").textContent = remembered
+    ? "deterministic mock model (remembered choice)"
+    : "deterministic mock model (download declined)";
+  $("modelStatus").textContent = remembered
+    ? "Welcome back: your remembered choice is to skip the model download, so the labelled mock is answering. The forgetting proof does not depend on the model. Use “Load local model” in the header for the real one, or “forget it” in the footer to be asked again."
+    : "You chose not to download the model. The labelled mock is answering — no download and no browser-storage cost. The forgetting proof does not depend on the model. Use “Load local model” in the header if you change your mind.";
   $("modelBanner").hidden = true;
   if (consentDialog().open) consentDialog().close();
   updateButtons();
@@ -764,8 +813,9 @@ $("btnModel").addEventListener("click", () => {
   else void loadLocalModel();
 });
 $("btnModelRetry").addEventListener("click", () => void loadLocalModel());
-$("btnConsentLoad").addEventListener("click", () => chooseLoad());
-$("btnConsentSkip").addEventListener("click", () => chooseMock());
+$("btnConsentLoad").addEventListener("click", () => { persistChoice("model"); chooseLoad(); });
+$("btnConsentSkip").addEventListener("click", () => { persistChoice("mock"); chooseMock(); });
+$("btnForgetChoice").addEventListener("click", forgetStoredConsent);
 // Esc must not bypass the gate: leaving without choosing is not a choice.
 consentDialog().addEventListener("cancel", (e) => e.preventDefault());
 $("btnTheme").addEventListener("click", () => {
@@ -836,7 +886,17 @@ $("scopeNote").textContent = SCOPE_STATEMENT.note;
 void renderAll();
 // Informed consent first: show the dialog and download nothing. WebLLM only
 // starts when the visitor clicks "Load model"; "Continue without model"
-// unlocks chat on the labelled mock with no download at all.
+// unlocks chat on the labelled mock with no download at all. A returning
+// visitor who ticked "Remember my choice" skips the dialog entirely.
 attachResponder();
 updateButtons();
-openConsent();
+const rememberedConsent = readStoredConsent();
+storedConsent = rememberedConsent;
+$("choiceNote").hidden = !storedConsent;
+if (rememberedConsent === "model") {
+  chooseLoad();
+} else if (rememberedConsent === "mock") {
+  chooseMock(true);
+} else {
+  openConsent();
+}

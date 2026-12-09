@@ -30,7 +30,7 @@
         <button id="btnReset" class="btn ghost" type="button">Reset</button>
         <p id="modelStatus" class="model-status" role="status">Nothing has been downloaded yet. Choose whether to load the local model.</p>
         <progress id="modelProgress" class="model-progress" max="100" value="0" hidden aria-label="Local model download progress"></progress>
-        <p class="or-note">Fully local after download: no API keys, no external model service at runtime. The model file itself downloads only after you click “Load model”. “Continue without model” runs the labelled mock with no download and no browser-storage cost.</p>
+        <p class="or-note">Fully local after download: no API keys, no external model service at runtime. The model file itself downloads only after you click “Load model”. “Continue without model” runs the labelled mock with no download.</p>
       </div>
     </header>
 
@@ -51,11 +51,16 @@
         <li><strong>Privacy:</strong> after the download, inference is fully local. Your chat and facts never leave this device.</li>
       </ul>
       <p id="consentDataSaver" class="consent-warn" hidden>Your browser reports that data saving is on. The mock option avoids the download entirely.</p>
+      <label class="consent-remember">
+        <input id="consentRemember" type="checkbox" checked>
+        <span><strong>Remember my choice</strong> on this browser, so this dialog does not ask again.</span>
+      </label>
+      <p class="consent-store">Remembering writes one <span class="mono">localStorage</span> entry and nothing else. Unticked, the choice lasts for this page load only.</p>
       <div class="consent-actions">
         <button id="btnConsentLoad" class="btn primary" type="button">Load model (~870 MB)</button>
         <button id="btnConsentSkip" class="btn ghost" type="button">Continue without model</button>
       </div>
-      <p class="consent-note">“Continue without model” runs a deterministic mock instantly, with no download and nothing written to browser storage. Replies are labelled as mock, and the forgetting proof does not depend on the model. You can load the real model later from the header button.</p>
+      <p class="consent-note">“Continue without model” runs a deterministic mock instantly, with no download. Replies are labelled as mock, and the forgetting proof does not depend on the model. You can load the real model later from the header button.</p>
     </dialog>
 
     <div id="demoBar" class="demo-bar" hidden>
@@ -201,7 +206,7 @@
 
     <footer class="foot">
       <p><strong>Model:</strong> <span id="modelName">not loaded (awaiting your choice)</span> Fully local at runtime: WebLLM code is bundled with this page and the Qwen2.5-1.5B model weights download only after you click “Load model” (about 870 MB once, then cached in this browser), and chat stays locked until your choice resolves. “Continue without model” runs the labelled deterministic mock with no download; if a consented model load fails, the mock takes over with a visible banner. No API keys are used. Leakage here always comes from the context each agent actually sends, never from a faked score.</p>
-      <p>All cryptography runs locally in your browser (Web Crypto + noble). Nothing is uploaded. This browser demo is <strong>session-only</strong>: refreshing clears memory (the CLI harness can persist an encrypted vault — see README). The same core powers the CLI verifier: <span class="mono">npm run demo</span> · <span class="mono">npm run verify -- receipt.json --pin &lt;signer-public-key&gt;</span></p>
+      <p>All cryptography runs locally in your browser (Web Crypto + noble). Nothing is uploaded. This browser demo is <strong>session-only</strong>: refreshing clears memory (the CLI harness can persist an encrypted vault — see README). Your model choice is the only thing kept between visits. <span id="choiceNote" hidden>That remembered choice is stored on this browser — <button id="btnForgetChoice" class="link-btn" type="button">forget it</button>.</span> The same core powers the CLI verifier: <span class="mono">npm run demo</span> · <span class="mono">npm run verify -- receipt.json --pin &lt;signer-public-key&gt;</span></p>
     </footer>
 
     <script type="module" src="/src/main.ts"></script>
