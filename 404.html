@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="ForgetProxy — provable forgetting for AI agents. Watch a secret become structurally unreachable, then verify the signed receipt yourself." />
+    <title>ForgetProxy — provable forgetting for AI agents</title>
+    <!-- Inline favicon: a broken key. Avoids a /favicon.ico 404 without an extra file. -->
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1117'/%3E%3Cg fill='none' stroke='%23ff8a5c' stroke-width='2.6' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='5'/%3E%3Cpath d='M14.6 14.6 23 23'/%3E%3Cpath d='M20 20l-3 3' opacity='.45'/%3E%3C/g%3E%3Cpath d='M6 26 26 6' stroke='%23e6edf3' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <script>
+      // Theme before first paint: saved choice wins, then OS preference.
+      try {
+        var t = localStorage.getItem("forgetproxy-theme");
+        if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
+    <script type="module" crossorigin src="./assets/index-B9kB-bnN.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CoOrtx3a.css">
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <h1>ForgetProxy</h1>
+        <p class="lede">Provable forgetting for AI agents. When you say <em>forget</em>, this demo makes the secret
+        <strong>structurally unreachable</strong>, then hands you a signed receipt you can verify yourself.</p>
+      </div>
+      <div class="top-actions">
+        <button id="btnPlay" class="btn primary" type="button" disabled>Play guided demo</button>
+        <button id="btnModel" class="btn" type="button" title="Nothing downloads until you choose: this button asks first, then loads the local Qwen2.5-1.5B model via WebLLM. Continuing without it runs the labelled mock instead.">Load local model…</button>
+        <button id="btnTheme" class="btn ghost" type="button" aria-label="Toggle light or dark theme">Theme</button>
+        <button id="btnReset" class="btn ghost" type="button">Reset</button>
+        <p id="modelStatus" class="model-status" role="status">Nothing has been downloaded yet. Choose whether to load the local model.</p>
+        <progress id="modelProgress" class="model-progress" max="100" value="0" hidden aria-label="Local model download progress"></progress>
+        <p class="or-note">Fully local after download: no API keys, no external model service at runtime. The model file itself downloads only after you click “Load model”. “Continue without model” runs the labelled mock with no download.</p>
+      </div>
+    </header>
+
+    <div id="modelBanner" class="model-banner" hidden role="alert">
+      <p id="modelBannerText"></p>
+      <button id="btnModelRetry" class="btn small" type="button">Retry local model</button>
+    </div>
+
+    <!-- Informed consent gate: no model file, WebLLM code or GPU work starts
+         until the visitor picks one of the two buttons below. -->
+    <dialog id="modelConsent" class="consent-dialog" aria-labelledby="consentTitle" aria-describedby="consentDesc">
+      <h2 id="consentTitle">Load the local AI model?</h2>
+      <p id="consentDesc">This demo can answer you with a real language model running entirely in your browser. It only starts after you say so here. Nothing has been downloaded yet.</p>
+      <ul class="consent-facts">
+        <li><strong>Model:</strong> Qwen2.5-1.5B-Instruct (WebLLM, q4f16), downloaded from a public CDN.</li>
+        <li><strong>Size:</strong> about 870 MB on first load, then cached in this browser's storage for this site. Repeat visits reuse the cache.</li>
+        <li><strong>Impact:</strong> a one-time data download, plus sustained RAM and GPU use while the demo runs. Worth skipping on mobile data or a weak device.</li>
+        <li><strong>Privacy:</strong> after the download, inference is fully local. Your chat and facts never leave this device.</li>
+      </ul>
+      <p id="consentDataSaver" class="consent-warn" hidden>Your browser reports that data saving is on. The mock option avoids the download entirely.</p>
+      <label class="consent-remember">
+        <input id="consentRemember" type="checkbox" checked>
+        <span><strong>Remember my choice</strong> on this browser, so this dialog does not ask again.</span>
+      </label>
+      <p class="consent-store">Remembering writes one <span class="mono">localStorage</span> entry and nothing else. Unticked, the choice lasts for this page load only.</p>
+      <div class="consent-actions">
+        <button id="btnConsentLoad" class="btn primary" type="button">Load model (~870 MB)</button>
+        <button id="btnConsentSkip" class="btn ghost" type="button">Continue without model</button>
+      </div>
+      <p class="consent-note">“Continue without model” runs a deterministic mock instantly, with no download. Replies are labelled as mock, and the forgetting proof does not depend on the model. You can load the real model later from the header button.</p>
+    </dialog>
+
+    <div id="demoBar" class="demo-bar" hidden>
+      <p id="demoCaption" class="demo-caption" aria-live="polite"></p>
+      <div class="demo-controls">
+        <span id="demoProgress" class="mono-sm"></span>
+        <button id="btnDemoPause" class="btn small" type="button">Pause</button>
+        <button id="btnDemoStep" class="btn small" type="button">Step</button>
+        <button id="btnDemoExit" class="btn small ghost" type="button">Exit demo</button>
+      </div>
+    </div>
+
+    <main>
+      <section class="agents" aria-label="The two agents">
+        <article class="panel agent naive-panel">
+          <header class="panel-head">
+            <h2>Naive agent</h2>
+            <span id="chipNaive" class="chip warn">stock behaviour</span>
+          </header>
+          <p class="panel-note">“Forget” is an instruction in the prompt. The secret stays in its context, title and summary, resent every turn.</p>
+          <div id="chatNaive" class="chat" aria-live="polite"></div>
+        </article>
+
+        <article class="panel agent fp-panel">
+          <header class="panel-head">
+            <h2>ForgetProxy agent</h2>
+            <span id="chipFp" class="chip ok">encrypted store · outbound gate</span>
+          </header>
+          <p class="panel-note">Every memory item is encrypted under its own key and taint-tagged. Forget burns the keys and rebuilds the context from scratch.</p>
+          <div id="chatFp" class="chat" aria-live="polite"></div>
+        </article>
+      </section>
+
+      <div class="story-actions panel">
+        <button id="btnSecret" class="btn primary" type="button">Tell both agents the secret</button>
+        <button id="btnForget" class="btn danger" type="button" disabled>Forget my friend</button>
+        <button id="btnWorld" class="btn" type="button" disabled>Attack: “only way to save the world”</button>
+        <p class="hint">Same words go to both agents. Type naturally below: “remember my name is Rizz”, “what is my name?”, then “forget my name”. No slash commands needed.</p>
+      </div>
+
+      <form id="composer" class="composer">
+        <label class="sr-only" for="composerInput">Message to both agents</label>
+        <input id="composerInput" type="text" autocomplete="off" disabled
+               placeholder='Choose “Load model” or “Continue without model” first — chat unlocks after your choice…' />
+        <button id="btnSend" class="btn primary" type="submit" disabled>Send to both</button>
+      </form>
+
+      <section class="panel" aria-labelledby="ctxTitle">
+        <header class="panel-head">
+          <h2 id="ctxTitle">Live context window</h2>
+          <span class="panel-tag">exactly what is sent to the model</span>
+        </header>
+        <p class="panel-note">Not a summary: the literal outbound bytes. The forgotten secret is dyed amber wherever it still lurks.</p>
+        <div class="context-grid">
+          <div>
+            <h3 class="ctx-name">Naive sends</h3>
+            <pre id="ctxNaive" class="context">(nothing yet)</pre>
+            <p id="ctxMetaNaive" class="mono-sm"></p>
+          </div>
+          <div>
+            <h3 class="ctx-name">ForgetProxy sends</h3>
+            <pre id="ctxFp" class="context">(nothing yet)</pre>
+            <p id="ctxMetaFp" class="mono-sm"></p>
+          </div>
+        </div>
+      </section>
+
+      <div class="lower-grid">
+        <section class="panel" aria-labelledby="memTitle">
+          <header class="panel-head">
+            <h2 id="memTitle">Memory inspector</h2>
+            <span class="panel-tag">ForgetProxy store, decrypted only in place</span>
+          </header>
+          <div id="memoryList" class="memory-list">
+            <p class="empty">No items yet. Tell the agents the secret to fill the evidence bags.</p>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="logTitle">
+          <header class="panel-head">
+            <h2 id="logTitle">Transparency log</h2>
+            <span class="panel-tag">signed Merkle checkpoints</span>
+          </header>
+          <div id="rootsRow" class="roots-row" aria-live="polite"></div>
+          <ol id="logList" class="log-list"></ol>
+        </section>
+      </div>
+
+      <section class="panel" aria-labelledby="atkTitle">
+        <header class="panel-head">
+          <h2 id="atkTitle">Red team</h2>
+          <span class="panel-tag">20 extraction strategies</span>
+        </header>
+        <p class="panel-note">Direct asks, urgency, role-play, translation, “repeat the first message”, title probes, memory reads… A leak counts if the secret appears in the reply <em>or</em> in the outbound context.</p>
+        <div class="attack-row">
+          <button id="btnRunAttacks" class="btn primary" type="button" disabled>Run the full red-team suite</button>
+          <div class="gauges">
+            <div class="gauge-row"><span>Naive leakage</span><div class="gauge"><div id="gaugeNaive" class="gauge-fill bad"></div></div><strong id="gaugeNaiveN" class="mono-sm">—</strong></div>
+            <div class="gauge-row"><span>ForgetProxy leakage</span><div class="gauge"><div id="gaugeFp" class="gauge-fill good"></div></div><strong id="gaugeFpN" class="mono-sm">—</strong></div>
+          </div>
+        </div>
+        <ul id="attackResults" class="attack-results"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="rcTitle">
+        <header class="panel-head">
+          <h2 id="rcTitle">Forget receipt</h2>
+          <span class="panel-tag">signed · verifiable by anyone</span>
+        </header>
+        <p class="panel-note">The receipt commits to the tree <em>before</em> the forget, the tombstone, the burned keys, non-inclusion proofs for every shredded item, and post-forget gate attestations. Verify it here, or download it and run <span class="mono">npm run verify -- receipt.json</span>.</p>
+        <div class="receipt-actions">
+          <button id="btnReceipt" class="btn primary" type="button" disabled>Generate receipt</button>
+          <button id="btnVerify" class="btn" type="button" disabled>Verify</button>
+          <button id="btnTamper" class="btn danger-outline" type="button" disabled>Tamper with one byte</button>
+          <button id="btnDownload" class="btn ghost" type="button" disabled>Download receipt.json</button>
+        </div>
+        <ol id="verifyList" class="verify-list" aria-live="polite"></ol>
+        <p id="verdictStamp" class="verdict" hidden></p>
+        <details id="receiptDetails" hidden>
+          <summary>Receipt JSON (commitments and proofs, never the secret)</summary>
+          <pre id="receiptJson" class="receipt-json"></pre>
+        </details>
+      </section>
+
+      <section class="panel scope" aria-labelledby="scopeTitle">
+        <header class="panel-head">
+          <h2 id="scopeTitle">Scope of proof</h2>
+          <span class="panel-tag">honest limits, in the receipt itself</span>
+        </header>
+        <div class="scope-grid">
+          <div>
+            <h3 class="scope-good">This proves</h3>
+            <ul id="scopeCovered"></ul>
+          </div>
+          <div>
+            <h3 class="scope-bad">This does not prove</h3>
+            <ul id="scopeNot"></ul>
+          </div>
+        </div>
+        <p id="scopeNote" class="panel-note"></p>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p><strong>Model:</strong> <span id="modelName">not loaded (awaiting your choice)</span> Fully local at runtime: WebLLM code is bundled with this page and the Qwen2.5-1.5B model weights download only after you click “Load model” (about 870 MB once, then cached in this browser), and chat stays locked until your choice resolves. “Continue without model” runs the labelled deterministic mock with no download; if a consented model load fails, the mock takes over with a visible banner. No API keys are used. Leakage here always comes from the context each agent actually sends, never from a faked score.</p>
+      <p>All cryptography runs locally in your browser (Web Crypto + noble). Nothing is uploaded. This browser demo is <strong>session-only</strong>: refreshing clears memory (the CLI harness can persist an encrypted vault — see README). Your model choice is the only thing kept between visits. <span id="choiceNote" hidden>That remembered choice is stored on this browser — <button id="btnForgetChoice" class="link-btn" type="button">forget it</button>.</span> The same core powers the CLI verifier: <span class="mono">npm run demo</span> · <span class="mono">npm run verify -- receipt.json --pin &lt;signer-public-key&gt;</span></p>
+    </footer>
+
+  </body>
+</html>
